@@ -8,7 +8,7 @@ MWPotLib で評価した銀河の外部重力を、ASURA の粒子の加速度�
 
 先に ASURA と同じ MPI 実装および GSL を使って MWPotLib をビルドし、`make check` を実行します。`MWPOTLIB_DIR` には MWPotLib のリポジトリルートを指定します。ASURA はその下の `src/` の公開ヘッダーと `libMWPot.a` を使います。`GSL_DIR` は、MWPotLib のビルドに使った GSL のインストール先です。[MWPotLib のビルド](../README.md#ビルドとテスト)
 
-`ASURA_MAKEFLAGS` には、物理座標を使う非宇宙論の設定ファイルを指定し、その中で `GRAVITY_RUN` を有効にします。既定の設定が `TASK_MWPOTENTIAL_BAR_PORTAIL` や `TASK_MWPOTENTIAL_SGR` を選ぶ場合は、MWPotLib に対応したタスクを選んだ設定ファイルを用意します。
+`ASURA_MAKEFLAGS` には、物理座標を使う非宇宙論の設定ファイルを指定します。そのファイルで `GRAVITY_RUN` を有効にし、MWPotLib の外部重力に対応するタスクを選びます。
 
 ```sh
 make -C /path/to/ASURA/src \
@@ -21,7 +21,26 @@ make -C /path/to/ASURA/src \
 
 バー・渦状腕タスクには、現行の MWPotLib に接続した `TASK_MWPOTENTIAL_BAR_SPIRAL` の実装が必要です。この構成では、実行時に作業ディレクトリの `InputBarSpiralParameters.dat` から銀河・バー・渦状腕の設定を読み込みます。入力形式と初期条件は、対応する ASURA の接続ガイドを参照してください。
 
-旧 CGS 版からの移行では、ASURA の設定で `MWPOTLIB_DIR` を指定します。現行ライブラリの入出力には銀河単位を使うため、ASURA のコード単位との換算を接続側で行います。ライブ粒子と外部重力を併用する場合は、各銀河成分の重力をどちらで表すかを決めてモデルを選びます。
+ライブ粒子と外部重力を併用する場合は、各銀河成分の重力をどちらで表すかを決めてモデルを選びます。
+
+## ASURA 側の組み込み箇所
+
+以下のパスは ASURA リポジトリのルートからの相対パスです。接続済みの版では、ビルド設定と実行用の入力ファイルを用意すれば使えます。手元の ASURA に移植する場合は、表の箇所に処理を入れます。
+
+| 追加する処理 | ASURA 側のファイルと関数 |
+| --- | --- |
+| ライブラリの選択 | `src/machines/Makefile.xc` で、`MWPOTLIB_DIR` が指定されたときに `$(MWPOTLIB_DIR)/src` のヘッダーと `$(MWPOTLIB_DIR)/libMWPot.a` を選び、`ASURA_USE_MWPOTLIB` を定義します。`src/Makefile` のソース一覧には選択したタスクの接続用ファイルを入れます。 |
+| 銀河モデル・バー・渦状腕の初期化 | バー・渦状腕タスクでは `src/ExternalMilkyWayPotentialsMWPotLib.c` の `InitializeMilkyWayBarSpiralPotential()` が設定を読み、各 MPI ランクでモデルと摂動を初期化します。汎用接続で組み込みモデルだけを使う場合は、`src/ForceFromExternalPotentials.c` の初回評価時にモデルを初期化します。 |
+| 新規計算での初期化の呼び出し | `src/ExternalMilkyWayPotentialsSgr.c` の `SetUpInitialConditionsMilkyWayBarSpiralPotential()` で、ASURA のコード単位が決まった後、初期粒子の速度を決めるための重力評価の前に呼びます。 |
+| 再開計算での初期化の呼び出し | `src/main.c` の `main_MWPotentialBarSpiral()` で、チェックポイントの読み込み後、`RestartRun()` の前に呼びます。再開時はチェックポイント作成時と同じ外部重力の設定を使います。 |
+| 粒子ごとの加速度・ポテンシャルの更新 | `src/ForceFromExternalPotentials.c` の `ForceFromExternalPotentialsAtTime()` に入れ、`src/ForceFromExternalPotentials.h` に宣言を置きます。各ランクのアクティブ粒子の予測位置 `PosP` を使い、加速度 `Acc` の3成分とポテンシャル `Pot` を更新します。 |
+| 力を評価する時刻の受け渡し | `src/Run.c` の時間発展ループでは、`BuildPredictors()` の後に `ForceFromExternalPotentialsAtTime(Pall.EraStart + Pall.EraLocal)` を呼びます。引数は `PosP` に対応する ASURA のコード時刻です。初期重力の評価では `ForceFromExternalPotentials()` が `Pall.TCurrent` を渡します。 |
+
+バー・渦状腕タスクの新規計算と再開計算では、`InitializeMilkyWayBarSpiralPotential("./", Pall.TEnd * Pall.UnitTime)` を呼びます。第2引数には、シミュレーションの終了時刻を秒単位で渡します。
+
+下の `add_mwpot_gravity()` を使う場合は、`src/ForceFromExternalPotentials.c` のファイル内関数として置き、外部重力の粒子ループから呼びます。自己重力を使う場合はツリー重力の計算後に加算し、外部重力だけの場合は各評価の前に加算先をゼロにします。回転速度に応じてバー長を変える設定では、粒子ループの前に `PrepareMWPotLibBarSpiral(time * units.time_myr)` を呼び、評価時刻を Myr 単位で渡します。
+
+下の `configure_rigid_spiral()` のような摂動設定を追加する場合は、銀河モデルを初期化した直後に各ランクで呼びます。バー・渦状腕タスクでは、`src/ExternalMilkyWayPotentialsMWPotLib.c` の `InitializeInputSpirals()` がこの役割を担い、設定した ID 配列を `MWPotLibBarSpiralField()` で一括評価に渡します。共通のソースをシンボリックリンクで使う `src_nsg` からもビルドする場合は、新規の接続用ソースへ対応するリンクを用意します。
 
 ## 公開 C API で接続する
 
