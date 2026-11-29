@@ -1,0 +1,12 @@
+// Copyright (C) 2026 Junichi Baba
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#ifndef MWPOT_CONSTANTS_H_INCLUDED
+#define MWPOT_CONSTANTS_H_INCLUDED
+
+#define SQRT_2  1.414213562373095
+#define SQRT_3  1.732050807568877
+#define SQRT_5  2.23606797749979
+#define SQRT_7  2.645751311064591
+
+#endif

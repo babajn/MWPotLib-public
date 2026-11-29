@@ -1,0 +1,16 @@
+*.o
+*.d
+*.a
+/test/regression_test
+/test/regression_perturbations
+VariableBar*.dat
+tags
+/examples/output/
+/examples/rotation_curve
+/examples/orbit
+/examples/actions
+/examples/bar_spiral_orbit
+/examples/scf
+
+# Local copies of reference papers
+/reference/*.pdf

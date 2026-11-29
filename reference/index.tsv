@@ -1,0 +1,45 @@
+区分	文献	保存ファイル	取得元・書誌	状況	備考
+銀河モデル	Flynn_1996	Flynn_1996.pdf	https://scixplorer.org/abs/1996MNRAS.281.1027F/abstract	保存済み	ID 0。MNRAS 281, 1027。円盤・中心成分・バルジ・ハロー。
+銀河モデル	Pouliasis_2017	Pouliasis_2017.pdf	https://scixplorer.org/abs/2017A%26A...598A..66P/abstract	保存済み	ID 1・2。A&A 598, A66。Model I・II の薄円盤・厚円盤を含む質量モデル。
+銀河モデル	Irrgang_2013	Irrgang_2013.pdf	https://scixplorer.org/abs/2013A%26A...549A.137I/abstract	保存済み	ID 3・23・24。A&A 549, A137。Model III・I・II の円盤、バルジ、ハロー。
+銀河モデル	Bovy_2015	Bovy_2015.pdf	https://scixplorer.org/abs/2015ApJS..216...29B/abstract	保存済み	ID 4。ApJS 216, 29、§3.5 および表1。galpy の MWPotential2014。
+銀河モデル	Watkins_2019	Watkins_2019.pdf	https://scixplorer.org/abs/2019ApJ...873..118W/abstract	保存済み	ID 5 および Baba2018 系のハロー設定の参照。ApJ 873, 118。2018年に初版プレプリントが公開され、実装の列挙定数は MWModelWatkins2018。
+銀河モデル	Dierickx_Loeb_2017	Dierickx_Loeb_2017.pdf	https://scixplorer.org/abs/2017ApJ...836...92D/abstract	保存済み	ID 6。ApJ 836, 92。Hernquist ハロー・バルジと球対称近似の指数円盤。
+銀河モデル	Baba2018		../src/models/Baba2018.c	実装を参照	ID 7〜12。円盤近似は Smith_2015、円盤のスケールの参照は Bland_Hawthorn_Gerhard_2016、ガス円盤の参照は Bigiel_Blitz_2012。
+銀河モデル	Barros_2016	Barros_2016.pdf	https://scixplorer.org/abs/2016A%26A...593A.108B/abstract	保存済み	ID 13。A&A 593, A108。円盤成分の係数は表3を参照。Wang2012 の現行実装でも対数ハローのパラメータを参照。
+銀河モデル	Wang_2012	Wang_2012.pdf	https://scixplorer.org/abs/2012MNRAS.427.1429W/abstract	保存済み	ID 14。MNRAS 427, 1429。バー密度と Hernquist–Ostriker 展開係数。
+銀河モデル	Jilkova_2012	Jilkova_2012.pdf	https://scixplorer.org/abs/2012A%26A...541A..64J/abstract	保存済み	ID 15。A&A 541, A64。NGC 6791 の軌道計算に用いる銀河モデル。
+銀河モデル	Johnston_1995	Johnston_1995.pdf	https://scixplorer.org/abs/1995ApJ...451..598J/abstract	保存済み	ID 16。ApJ 451, 598。円盤、バルジ、対数ハロー。
+銀河モデル	Law_2005	Law_2005.pdf	https://scixplorer.org/abs/2005ApJ...619..807L/abstract	保存済み	ID 16 のソースコードに記載された関連文献。ApJ 619, 807。
+銀河モデル	Batsleer_Dejonghe_1994	Batsleer_Dejonghe_1994.pdf	https://scixplorer.org/abs/1994A%26A...287...43B/abstract	保存済み	ID 17。A&A 287, 43。2 成分の Stäckel モデル。
+銀河モデル	Famaey_Dejonghe_2003	Famaey_Dejonghe_2003.pdf	https://scixplorer.org/abs/2003MNRAS.340..752F/abstract	保存済み	ID 18。MNRAS 340, 752。3 成分の Stäckel モデル。
+銀河モデル	Athanassoula_1992	Athanassoula_1992.pdf	https://scixplorer.org/abs/1992MNRAS.259..328A/abstract	保存済み	ID 19。MNRAS 259, 328。バーを含むモデルの原典。ID 19 が使うのは軸対称成分。
+銀河モデル	Maciejewski_Sparke_2000	Maciejewski_Sparke_2000.pdf	https://scixplorer.org/abs/2000MNRAS.313..745M/abstract	保存済み	ID 19・20。MNRAS 313, 745、表1。ID 20 では Model II の軸対称成分を実装。
+銀河モデル・計算手法	Binney_Tremaine_2008		https://scixplorer.org/abs/2008gady.book.....B/abstract	書誌のみ	ID 21 の対数ポテンシャルは Galactic Dynamics 第2版の第2章。Hermite 法は §3.4.4。公開 PDF は取得できなかった。
+構成成分	Smith_2015	Smith_2015.pdf	https://scixplorer.org/abs/2015MNRAS.448.2934S/abstract	保存済み	MNRAS 448, 2934。Baba2018 系の 3 項 Miyamoto–Nagai 円盤近似（式7、表2）。
+構成成分	Bland_Hawthorn_Gerhard_2016	Bland_Hawthorn_Gerhard_2016.pdf	https://scixplorer.org/abs/2016ARA%26A..54..529B/abstract	保存済み	ARA&A 54, 529。Baba2018 系の恒星円盤パラメータの参照。
+構成成分	Bigiel_Blitz_2012	Bigiel_Blitz_2012.pdf	https://scixplorer.org/abs/2012ApJ...756..183B/abstract	保存済み	ApJ 756, 183。Baba2018 系のガス円盤の半径プロファイルの参照。
+構成成分	Miyamoto_Nagai_1975	Miyamoto_Nagai_1975.pdf	https://scixplorer.org/abs/1975PASJ...27..533M/abstract	保存済み	PASJ 27, 533。Miyamoto–Nagai 円盤。
+構成成分	Hernquist_1990	Hernquist_1990.pdf	https://scixplorer.org/abs/1990ApJ...356..359H/abstract	保存済み	ApJ 356, 359。Hernquist 球のポテンシャルと密度。
+構成成分	Navarro_Frenk_White_1997	Navarro_Frenk_White_1997.pdf	https://scixplorer.org/abs/1997ApJ...490..493N/abstract	保存済み	ApJ 490, 493。NFW ハロー。
+構成成分	Plummer_1911	Plummer_1911.pdf	https://scixplorer.org/abs/1911MNRAS..71..460P/abstract	保存済み	MNRAS 71, 460。Plummer 球。
+太陽運動	Schonrich_2010	Schonrich_2010.pdf	https://scixplorer.org/abs/2010MNRAS.403.1829S/abstract	保存済み	MNRAS 403, 1829。SolarMotionSchonrich2009 が使う太陽固有運動。プレプリントは2009年。
+バー	Dehnen_2000	Dehnen_2000.pdf	https://scixplorer.org/abs/2000AJ....119..800D/abstract	保存済み	AJ 119, 800。DehnenBarModel の2次元バーと摂動振幅の成長則。
+バー	Long_Murali_1992	Long_Murali_1992.pdf	https://scixplorer.org/abs/1992ApJ...397...44L/abstract	保存済み	ApJ 397, 44。LongMuraliBarModel の解析的バーポテンシャル。
+バー	Monari_2016	Monari_2016.pdf	https://scixplorer.org/abs/2016MNRAS.461.3835M/abstract	保存済み	MNRAS 461, 3835。MonariBarModel の3次元バーとバー・渦状腕の計算例。
+バー	Hunt_Bovy_2018	Hunt_Bovy_2018.pdf	https://scixplorer.org/abs/2018MNRAS.477.3945H/abstract	保存済み	MNRAS 477, 3945。HuntBovyBarModel の m = 4 成分。
+バー	Pfenniger_1984	Pfenniger_1984.pdf	https://scixplorer.org/abs/1984A%26A...134..373P/abstract	保存済み	A&A 134, 373。FerrersBarModel の n = 2 の密度分布とポテンシャル。
+バー	Sormani_2015	Sormani_2015.pdf	https://scixplorer.org/abs/2015MNRAS.454.1818S/abstract	保存済み	MNRAS 454, 1818。SormaniBarModel の四重極バー。
+バー	Binney_2018	Binney_2018.pdf	https://scixplorer.org/abs/2018MNRAS.474.2706B/abstract	保存済み	MNRAS 474, 2706。SormaniBarModel の四重極バーの密度・ポテンシャルの式。
+バー	Dwek_1995	Dwek_1995.pdf	https://scixplorer.org/abs/1995ApJ...445..716D/abstract	保存済み	ApJ 445, 716。Wang_2012 が参照する COBE/DIRBE に基づくバルジ密度モデル。
+バー	Ridley_2017	Ridley_2017.pdf	https://scixplorer.org/abs/2017MNRAS.469.2251R/abstract	保存済み	MNRAS 469, 2251。WeggGerhardBarModel のバー密度（式6）。
+バー	McGough_2020	McGough_2020.pdf	https://scixplorer.org/abs/2020MNRAS.493.2676M/abstract	保存済み	MNRAS 493, 2676。McGoughBarModel の指数型バーポテンシャル。
+バー	Williams_Evans_2017	Williams_Evans_2017.pdf	https://scixplorer.org/abs/2017MNRAS.469.4414W/abstract	保存済み	MNRAS 469, 4414。WilliamsBarModel の長軸方向の密度分布が平坦なバー。
+渦状腕	Cox_Gomez_2002	Cox_Gomez_2002.pdf	https://scixplorer.org/abs/2002ApJS..142..261C/abstract	保存済み	ApJS 142, 261。CoxGomezSpiral のポテンシャルと密度。
+渦状腕	Junqueira_2013	Junqueira_2013.pdf	https://scixplorer.org/abs/2013A%26A...550A..91J/abstract	保存済み	A&A 550, A91。JunqueiraSpiral（SpiralModelID 3）の摂動ポテンシャルは式 (6)、設定例のパラメータは表1を参照。
+渦状腕	Hunt_2018	Hunt_2018.pdf	https://scixplorer.org/abs/2018MNRAS.481.3794H/abstract	保存済み	MNRAS 481, 3794。時間依存のパターンの位相（式14）。
+計算手法	Binney_2012	Binney_2012.pdf	https://scixplorer.org/abs/2012MNRAS.426.1324B/abstract	保存済み	MNRAS 426, 1324。軸対称ポテンシャルで作用を求める Stäckel fudge。
+計算手法	Sanders_Binney_2016	Sanders_Binney_2016.pdf	https://scixplorer.org/abs/2016MNRAS.457.2107S/abstract	保存済み	MNRAS 457, 2107。Stäckel fudge と作用推定法の比較。
+計算手法	Makino_Aarseth_1992	Makino_Aarseth_1992.pdf	https://scixplorer.org/abs/1992PASJ...44..141M/abstract	保存済み	PASJ 44, 141。Hermite 積分法。
+計算手法	Fujii_2007	Fujii_2007.pdf	https://scixplorer.org/abs/2007PASJ...59.1095F/abstract	保存済み	PASJ 59, 1095。Bridge 法。
+計算手法	Hernquist_Ostriker_1992	Hernquist_Ostriker_1992.pdf	https://scixplorer.org/abs/1992ApJ...386..375H/abstract	保存済み	ApJ 386, 375。SCF 基底展開。
