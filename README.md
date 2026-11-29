@@ -47,6 +47,10 @@ GSL のビルドフラグは `pkg-config` または `$HOME/lib/gsl/bin/gsl-confi
 
 `InUnits` が付く API では入出力の単位を指定できます。`MWPotUnitsGalactic()` は kpc、km/s、Myr、太陽質量を使います。この設定での加速度の出力単位は (km/s)/Myr です。`MWPotUnitsNative()` は表の単位を選びます。`MWPotUnits` を使うと長さ・速度・時間・質量の単位を個別に指定できます。[単位指定 API](src/MWPotUnits.h)
 
+## ASURA との接続
+
+ASURA の外部重力として使う場合のビルド設定、コード単位の換算、粒子への加算方法をガイドにまとめています。[ASURA 接続ガイド](docs/asura.md)
+
 ## C プログラムで軌道を積分する
 
 次の例は `MWPotential2014` で星の軌道を 0.02 Myr 刻みで 20 Myr 積分します。公開ヘッダーは `MilkyWayPotentialLibrary.h` です。[公開ヘッダー](src/MilkyWayPotentialLibrary.h)
