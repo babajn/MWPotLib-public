@@ -33,6 +33,7 @@ void InitializeSMBH(int flag){
     if(flag==ON){
         Msmbh  = 4.2e+6*MWPOT_MSUN;
         GMsmbh = MWPOT_G*Msmbh;
+        RefreshSpiralCircularVelocityTables(MWPotAllModels);
         if(MPIGetMyID() == MPI_ROOT_RANK){
             fprintf(stderr,"#%s():Line%d:%s\n",__FUNCTION__,__LINE__,__FILE__);
             fprintf(stderr," Msmbh = %e \n",Msmbh/MWPOT_MSUN);   // Msun
@@ -43,6 +44,7 @@ void InitializeSMBH(int flag){
 }
 void SetSMBHMass(double mass){
     Msmbh = mass;
+    RefreshSpiralCircularVelocityTables(MWPotAllModels);
     return ;
 }
 double GetSMBHMass(void){
@@ -50,6 +52,7 @@ double GetSMBHMass(void){
 }
 void SetSMBHRadius(double radius){
     Rsmbh = radius;
+    RefreshSpiralCircularVelocityTables(MWPotAllModels);
     return ;
 }
 double GetSMBHRadius(void){
@@ -616,7 +619,7 @@ void SetBulgeMass(double factor, int ModelID){
         fprintf(stderr," #%s():Line%d:%s\n",__FUNCTION__,__LINE__,__FILE__);
         exit(1);
     }
-    return ;
+    RefreshSpiralCircularVelocityTables(ModelID);
 }
 void SetBulgeRadius(double factor, int ModelID){
     if(ModelID==MWModelIrrgang2013ModelIII){
@@ -631,7 +634,7 @@ void SetBulgeRadius(double factor, int ModelID){
         fprintf(stderr," #%s():Line%d:%s\n",__FUNCTION__,__LINE__,__FILE__);
         exit(1);
     }
-    return ;
+    RefreshSpiralCircularVelocityTables(ModelID);
 }
 
 
@@ -1578,19 +1581,33 @@ void ForcesTotalSpiralBar(double t, double R, double phi, double z, int *SpiralI
     return ;
 }
 
+// Like Potential2DTotal(), the Wang2012 totals combine its built-in bar with the requested spirals.
 double ForceRTotalSpiralBar(double t, double R, double phi, double z, int MWModelID, int *SpiralID, int *BarID){
+    if(MWModelID==MWModelWang2012){
+        if(R==0.) return 0.;
+        return ForceRDwekWangBar(t,R,phi,z) + ForceRWang2012(R,z) + ForceSpiralTotalR(t,R,phi,z,SpiralID);
+    }
     double fR_0 = ForceRTotal(R,z,MWModelID);
     double fR_s = ForceSpiralTotalR(t,R,phi,z,SpiralID);
     double fR_b = ForceBarTotalR(t,R,phi,z,BarID);
     return fR_0 + fR_s + fR_b;
 }
 double ForceATotalSpiralBar(double t, double R, double phi, double z, int MWModelID, int *SpiralID, int *BarID){
+    if(MWModelID==MWModelWang2012){
+        if(R==0.) return 0.;
+        return ForceADwekWangBar(t,R,phi,z) + ForceSpiralTotalA(t,R,phi,z,SpiralID);
+    }
     double fA_0 = ForceATotal(R,z,MWModelID);
     double fA_s = ForceSpiralTotalA(t,R,phi,z,SpiralID);
     double fA_b = ForceBarTotalA(t,R,phi,z,BarID);
     return fA_0 + fA_s + fA_b;
 }
 double ForceZTotalSpiralBar(double t, double R, double phi, double z, int MWModelID, int *SpiralID, int *BarID){
+    if(MWModelID==MWModelWang2012){
+        if(R==0.) phi = 0.;
+        double background = z==0. ? 0. : ForceZWang2012(R,z);
+        return ForceZDwekWangBar(t,R,phi,z) + background + ForceSpiralTotalZ(t,R,phi,z,SpiralID);
+    }
     double fZ_0 = ForceZTotal(R,z,MWModelID);
     double fZ_s = ForceSpiralTotalZ(t,R,phi,z,SpiralID);
     double fZ_b = ForceBarTotalZ(t,R,phi,z,BarID);

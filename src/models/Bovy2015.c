@@ -95,6 +95,7 @@ void InitializeMilkyWayPotentialBovy2015(void){
         fprintf(stderr," R_Hernquist = %e \n",R_her/MWPOT_KPC);
     }
 
+    RefreshSpiralCircularVelocityTables(MWModelBovy2015);
     return ;
 }
 

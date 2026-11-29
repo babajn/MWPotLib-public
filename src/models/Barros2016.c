@@ -74,6 +74,7 @@ void InitializeMilkyWayPotentialBarros2016(void){
     MWParamBarros2016.Rh = 5.4*MWPOT_KPC;
     MWParamBarros2016.qp = 1.e0;
 
+    RefreshSpiralCircularVelocityTables(MWModelBarros2016);
     return ;
 }
 

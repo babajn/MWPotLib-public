@@ -35,6 +35,7 @@ void InitializeMilkyWayPotentialPouliasis2017ModelI(void){
     MWParamPouliasis2017.Mh    = 6.0e+3*2.32e+7*MWPOT_MSUN;
     MWParamPouliasis2017.Rh    = 14.0*MWPOT_KPC;
 
+    RefreshSpiralCircularVelocityTables(MWModelPouliasis2017ModelI);
     return ;
 }
 
@@ -61,6 +62,7 @@ void InitializeMilkyWayPotentialPouliasis2017ModelII(void){
     MWParamPouliasis2017.Mh    = 9.0e+3*2.32e+7*MWPOT_MSUN;
     MWParamPouliasis2017.Rh    = 14.0*MWPOT_KPC;
 
+    RefreshSpiralCircularVelocityTables(MWModelPouliasis2017ModelII);
     return ;
 }
 

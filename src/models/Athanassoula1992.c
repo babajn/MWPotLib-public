@@ -46,6 +46,7 @@ void InitializeMilkyWayPotentialAthanassoula1992(void){
                 MWParamAthanassoula1992.Zd/MWPOT_KPC,sig0/(MWPOT_MSUN/SQ(MWPOT_KPC)));
     }
 
+    RefreshSpiralCircularVelocityTables(MWModelAthanassoula1992);
     return ;
 }
         
@@ -79,6 +80,7 @@ void InitializeMilkyWayPotentialMaciejewskiSparke2000ModelII(void){
                 MWParamAthanassoula1992.Zd/MWPOT_KPC,sig0/(MWPOT_MSUN/SQ(MWPOT_KPC)));
     }
 
+    RefreshSpiralCircularVelocityTables(MWModelMaciejewski2000ModelII);
     return ;
 }
 

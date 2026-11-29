@@ -80,6 +80,9 @@ double ForceSpiralZ(const int SpiralIndex, double t, double R, double phi, doubl
 double TorqueSpiral(const int SpiralIndex, double t, double R, double phi, double z, int SpiralModelID);
 double DensitySpiral(const int SpiralIndex, double t, double R, double phi, double z, int SpiralModelID);
 
+// A non-rigid arm tabulates the circular velocity of MWModelID here (0.01-1000 kpc),
+// so initialize the Milky Way model first. Model initializers and parameter setters
+// refresh the table, so the spiral need not be reinitialized after changing the model.
 void InitializeSpiralPotentialCoxGomez2002(const int SpiralIndex, StructCoxGomes2002 InputSpiralParam);
 // InUnits initializers return zero on success. Angles are in radians and Ws in velocity/length.
 // Cox-Gomez uses length for Rs, R0 and hs, time for epochs and lifetimes, and mass/length^3 for rho0.

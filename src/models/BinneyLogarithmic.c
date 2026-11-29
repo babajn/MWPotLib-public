@@ -28,6 +28,7 @@ void InitializeMilkyWayPotentialBinneyLogarithmic(double V0, double Rc, double q
         fprintf(stderr," qz = %f     \n",qz);
     }
 
+    RefreshSpiralCircularVelocityTables(MWModelBinneyLogarithmic);
     return ;
 }
         

@@ -42,6 +42,7 @@ void InitializeMilkyWayPotentialJilkova2012(void){
     MWParamJilkova2012.Vh    = 225*MWPOT_KMS;
     MWParamJilkova2012.Rh    = 8.4*MWPOT_KPC;
 
+    RefreshSpiralCircularVelocityTables(MWModelJilkova2012);
     return ;
 }
 

@@ -39,6 +39,7 @@ static StructVariableBar *VariableBar[BAR_NUMB];
 static void SetSormaniBarK(const int BarIndex);
 static void SetFerrersInteriorWeights(const int BarIndex);
 static void SetMcGoughNormalization(int index);
+static void SetWilliamsEvansNormalization(int index);
 
 int GetNumberOfBars(void){
     return BAR_NUMB;
@@ -65,6 +66,12 @@ static const char *ExponentialBarRotationError(double te, double t1, double tdow
     return NULL;
 }
 
+static const char *LinearBarRotationError(int mode, double te){
+    if(mode==LinearDownWb && te==0.)
+        return "te must be nonzero for linear slowdown";
+    return NULL;
+}
+
 static bool ValidBarRotation(int mode, double te, double t1, double tdown, double Wb, double dWb, double phib){
     if(mode<ConstWb || mode>PeriodicWb || !isfinite(phib) || !isfinite(dWb))
         return false;
@@ -73,9 +80,17 @@ static bool ValidBarRotation(int mode, double te, double t1, double tdown, doubl
 
     // The existing variable-speed initializer stores the time table length in int.
     double bins = 1.+(te+5.*MWPOT_MYR)/dTime;
-    if(!(bins>=1. && bins<=INT_MAX) || (mode==LinearDownWb && te==0.))
+    if(!(bins>=1. && bins<=INT_MAX) || LinearBarRotationError(mode,te))
         return false;
     return mode!=ExpDownWb || ExponentialBarRotationError(te,t1,tdown)==NULL;
+}
+
+static const char *BarGrowthParameterError(const StructDehnen2000 *bar){
+    if(!isfinite(bar->t0) || !isfinite(bar->t1))
+        return "t0 and t1 must be finite";
+    if(bar->t1>=0. && bar->t1<bar->t0)
+        return "t0 must not exceed t1 when growth is enabled";
+    return NULL;
 }
 
 static const char *McGoughParameterError(const StructDehnen2000 *bar){
@@ -84,11 +99,48 @@ static const char *McGoughParameterError(const StructDehnen2000 *bar){
     if(!isfinite(bar->sigma2) || bar->sigma2<=0. || !isfinite(bar->qb) || bar->qb<=0. ||
        !isfinite(bar->bb) || bar->bb<=0.)
         return "sigma2, qb and bb must be positive and finite";
-    if(!isfinite(bar->t0) || !isfinite(bar->t1))
-        return "t0 and t1 must be finite";
-    if(bar->t1>=0. && bar->t1<bar->t0)
-        return "t0 must not exceed t1 when growth is enabled";
+    const char *growth_error = BarGrowthParameterError(bar);
+    if(growth_error) return growth_error;
     return bar->mode==ExpDownWb ? ExponentialBarRotationError(bar->te,bar->t1,bar->tdown) : NULL;
+}
+
+static const char *WilliamsEvansParameterError(const StructDehnen2000 *bar){
+    if(!isfinite(bar->ab) || bar->ab<=0.)
+        return "ab must be positive and finite";
+    if(!isfinite(bar->Rb) || bar->Rb<=0.)
+        return "Rb must be positive and finite";
+    // Williams & Evans (2017), Section 2.1: the density must be positive everywhere.
+    if(!isfinite(bar->qb) || bar->qb<=sqrt(0.5))
+        return "qb must be finite and greater than 1/sqrt(2)";
+    if(!isfinite(bar->V0))
+        return "V0 must be finite";
+    if(!isfinite(bar->Wb))
+        return "Wb must be finite";
+    if(!isfinite(bar->tdamp))
+        return "tdamp must be finite";
+    if(!isfinite(bar->tbpx))
+        return "tbpx must be finite";
+    const char *growth_error = BarGrowthParameterError(bar);
+    if(growth_error) return growth_error;
+    const char *rotation_error = LinearBarRotationError(bar->mode,bar->te);
+    if(rotation_error) return rotation_error;
+    return bar->mode==ExpDownWb ? ExponentialBarRotationError(bar->te,bar->t1,bar->tdown) : NULL;
+}
+
+static const char *DwekWangShapeError(const StructWang2012 *bar){
+    if(!isfinite(bar->rs) || bar->rs<=0. || !isfinite(bar->x0) || bar->x0<=0. ||
+       !isfinite(bar->y0) || bar->y0<=0. || !isfinite(bar->z0) || bar->z0<=0.)
+        return "rs, x0, y0 and z0 must be positive and finite";
+    if(!isfinite(bar->q2) || bar->q2<=0.)
+        return "q2 must be positive and finite";
+
+    // Bound the basis scale relative to both components of the density.
+    // See docs/models.md for the comparison with the directly integrated field.
+    double nucleus_radius = bar->z0/sqrt(bar->q2);
+    double extent = fmax(fmax(bar->x0,bar->y0),fmax(bar->z0,nucleus_radius));
+    if(bar->rs<0.5*extent || bar->rs>1.5*extent)
+        return "rs must be between 0.5 and 1.5 times the largest Dwek density scale";
+    return NULL;
 }
 
 int InitializeBarPotentialInUnits(const MWPotUnits *units, int BarIndex, StructDehnen2000 input){
@@ -162,7 +214,7 @@ int InitializeBarPotentialInUnits(const MWPotUnits *units, int BarIndex, StructD
             break;
         case WilliamsBarModel:
             if(!ScaleBarFields(length,(double *[]){&input.Rb,&input.ab,NULL}) ||
-               !ScaleBarFields(velocity,(double *[]){&input.V0,NULL}) || !isfinite(input.qb))
+               !ScaleBarFields(velocity,(double *[]){&input.V0,NULL}) || WilliamsEvansParameterError(&input))
                 return EXIT_FAILURE;
             initialize = InitializeBarPotentialWilliamsEvans;
             break;
@@ -191,7 +243,7 @@ int InitializeBarPotentialDwekWangInUnits(const MWPotUnits *units, StructWang201
     if(!ScaleBarFields(length,(double *[]){&input.rs,&input.x0,&input.y0,&input.z0,NULL}) ||
        !ScaleBarFields(mass,(double *[]){&input.Mb,NULL}) ||
        !ScaleBarFields(velocity/length,(double *[]){&input.Wb,&input.Wbf,NULL}) ||
-       !ScaleBarFields(time,(double *[]){&input.te,&input.tdown,NULL}) || !isfinite(input.q2) ||
+       !ScaleBarFields(time,(double *[]){&input.te,&input.tdown,NULL}) || DwekWangShapeError(&input) ||
        !ValidBarRotation(input.mode,input.te,MWPOT_GYR,input.tdown,input.Wb,input.dWb,input.phib))
         return EXIT_FAILURE;
     InitializeBarPotentialDwekWang(input);
@@ -260,7 +312,7 @@ void PrintAllBarModels(void){
 }
 
 static double Tper = 0.2*MWPOT_GYR;
-void InitializeVariableBarModel(const int BarIndex, double te){
+static void BuildBarPositionTable(const int BarIndex, double te){
     const int mode = BarParam[BarIndex].mode;
     if(mode==ConstWb) return;
 
@@ -304,6 +356,12 @@ void InitializeVariableBarModel(const int BarIndex, double te){
             fclose(out);
         }
     }
+}
+
+void InitializeVariableBarModel(const int BarIndex, double te){
+    BuildBarPositionTable(BarIndex,te);
+    if(BarIndex==0)
+        RefreshSpiralCircularVelocityTables(MWModelWang2012);
 }
 
 static double ExponentialBarPatternSpeed(const StructDehnen2000 *bar, double t, bool derivative){
@@ -397,31 +455,43 @@ double BarPositionAngleFinal(const int BarIndex){
     return BarParam[BarIndex].phib0;
 }
 double BarPositionAngle(const int BarIndex, double t, double R){
-    if(BarParam[BarIndex].mode==ConstWb){
-        return BarParam[BarIndex].phib + BarParam[BarIndex].Wb*t;
-    }else if(BarParam[BarIndex].mode==ExpDownWb){
-        const StructDehnen2000 *bar = &BarParam[BarIndex];
+    const StructDehnen2000 *bar = &BarParam[BarIndex];
+    if(bar->mode==ConstWb){
+        return bar->phib + bar->Wb*t;
+    }else if(bar->mode==ExpDownWb){
         return bar->phib + ExponentialBarAngleChange(bar,bar->te,t);
     }else{
-        int it = t/dTime;
-        if(VariableBar[BarIndex]==NULL||t<0.e0||it>=nTimeBin[BarIndex]-1){
-            fprintf(stderr,"#%s():Line%d:%s\n",__FUNCTION__,__LINE__,__FILE__);
-            fprintf(stderr,"bar %d: t = %f -> it = %d but nTimeBin = %d dTime = %f\n",
-                    BarIndex,t/MWPOT_MYR,it,nTimeBin[BarIndex],dTime/MWPOT_MYR);
-            exit(1);
+        const StructVariableBar *table = VariableBar[BarIndex];
+        const int last = nTimeBin[BarIndex]-1;
+        const double bin = t/dTime;
+        if(table && t>=0. && bin<last){
+            int it = (int)bin;
+            double tau_l = table[it  ].t;
+            double tau_u = table[it+1].t;
+            double phi_l = table[it  ].PA;
+            double phi_u = table[it+1].PA;
+            return phi_l + (t-tau_l)*(phi_u-phi_l)/(tau_u-tau_l);
         }
-        double tau_l = VariableBar[BarIndex][it  ].t;
-        double tau_u = VariableBar[BarIndex][it+1].t;
-        double phi_l = VariableBar[BarIndex][it  ].PA;
-        double phi_u = VariableBar[BarIndex][it+1].PA;
-        double phi   = phi_l + (t-tau_l)*(phi_u-phi_l)/(tau_u-tau_l);
-#if 0 
-        fprintf(stderr,"t = %f -> it = %d/%d tau(l_u) = %f,%f phi(l,u) = %f,%f phi = %f\n",
-                t/MWPOT_MYR,it,nTimeBin[BarIndex],
-                tau_l/MWPOT_MYR,tau_u/MWPOT_MYR,
-                phi_l*RadToDeg,phi_u*RadToDeg,phi*RadToDeg);
-#endif
-        return phi;
+        if(table && last>=0 && isfinite(t)){
+            // Integrate the pattern speed from the nearest endpoint to keep the angle continuous.
+            const StructVariableBar *edge = &table[t<0. ? 0 : last];
+            double dt = t-edge->t;
+            if(bar->mode==LinearDownWb){
+                double slope = dBarPatternSpeed(BarIndex,edge->t);
+                return edge->PA + dt*(edge->Wb+0.5*slope*dt);
+            }
+            if(bar->mode==PeriodicWb){
+                // Use the sine product for the cosine difference to avoid cancellation near the edge.
+                double edge_phase = 2.*PI*(remainder(edge->t-bar->te,Tper)/Tper);
+                double half_phase = PI*(remainder(dt,Tper)/Tper);
+                double oscillation = (bar->dWb*Tper/PI)*sin(edge_phase+half_phase)*sin(half_phase);
+                return edge->PA + bar->Wb*(dt+oscillation);
+            }
+        }
+        fprintf(stderr,"#%s():Line%d:%s\n",__FUNCTION__,__LINE__,__FILE__);
+        fprintf(stderr,"bar %d: t = %f -> bin = %g but nTimeBin = %d dTime = %f\n",
+                BarIndex,t/MWPOT_MYR,bin,nTimeBin[BarIndex],dTime/MWPOT_MYR);
+        exit(1);
     }
 }
 double CalcCurrentBarPositionAngle(const int BarIndex, double tnow, double dt){
@@ -447,7 +517,7 @@ double CalcInitialBarPositionAngle(const int BarIndex, double tend, double dt){
     return phi*dt;
 }
 
-static void InitializeBarPositionAngle(const int BarIndex, double angle_at_te, double dt){
+static void SetBarPositionAngle(const int BarIndex, double angle_at_te, double dt){
     StructDehnen2000 *bar = &BarParam[BarIndex];
     if(bar->mode==ConstWb){
         bar->phib = angle_at_te-bar->Wb*bar->te;
@@ -456,7 +526,14 @@ static void InitializeBarPositionAngle(const int BarIndex, double angle_at_te, d
     bar->phib = angle_at_te;
     if(bar->mode!=ExpDownWb)
         bar->phib += CalcInitialBarPositionAngle(BarIndex,bar->te,dt);
-    InitializeVariableBarModel(BarIndex,bar->te);
+    BuildBarPositionTable(BarIndex,bar->te);
+}
+
+static void InitializeBarPositionAngle(const int BarIndex, double angle_at_te, double dt){
+    SetBarPositionAngle(BarIndex,angle_at_te,dt);
+    // Wang2012 evaluates its Dwek expansion at the phase of slot 0.
+    if(BarIndex==0)
+        RefreshSpiralCircularVelocityTables(MWModelWang2012);
 }
 
 double BarPhase(const int BarIndex, double t, double phi){
@@ -691,6 +768,15 @@ static double GetBarLogDamp(int index, double t){
     if(bar->tdamp<=0. || t<bar->tbpx) return 0.;
     return -(t-bar->tbpx)/bar->tdamp;
 }
+static double GetBarLogAmplitude(int index, double t){
+    const StructDehnen2000 *bar = &BarParam[index];
+    if(bar->t1<0. || t>=bar->t1) return GetBarLogDamp(index,t);
+    if(t<=bar->t0) return -INFINITY;
+
+    // The usual bar growth polynomial, expressed without cancellation at t0.
+    const double progress = (t-bar->t0)/(bar->t1-bar->t0);
+    return 3.*log(progress)+log(10.+progress*(6.*progress-15.))+GetBarLogDamp(index,t);
+}
 static double GetBarDamp(const int BarIndex, double t){
     double exponent = GetBarLogDamp(BarIndex,t);
     return exponent==0. ? 1. : exp(exponent);
@@ -700,6 +786,12 @@ double BarAmplitude(const int BarIndex, double t){
 }
 
 double SetBarLength(const int BarIndex, double Rbar){
+    if(BarParam[BarIndex].BarModelID==WilliamsBarModel){
+        if(!(Rbar>0.) || !isfinite(Rbar)) return NAN;
+        BarParam[BarIndex].ab = Rbar;
+        SetWilliamsEvansNormalization(BarIndex);
+        return Rbar;
+    }
     if(BarParam[BarIndex].BarModelID==McGoughBarModel){
         if(!(Rbar>0.) || !isfinite(Rbar)) return NAN;
         BarParam[BarIndex].ab = Rbar;
@@ -720,6 +812,8 @@ double SetBarLength(const int BarIndex, double Rbar){
     return Rbar;
 }
 double BarLength(const int BarIndex, double t){
+    if(BarParam[BarIndex].BarModelID==WilliamsBarModel)
+        return BarParam[BarIndex].ab;
     return BarParam[BarIndex].Rb;
     //if(BarParam[BarIndex].BarModelID==FerrersBarModel){
     //    return BarParam[BarIndex].ab;
@@ -2120,16 +2214,6 @@ static void SetMcGoughNormalization(int index){
         log(fabs(bar->Mbar))-log(needle_norm)-log(bar->qb)-3.*log(sqrt(2.*PI)*sigma_b[index]);
 }
 
-static double McGoughLogAmplitude(int index, double t){
-    const StructDehnen2000 *bar = &BarParam[index];
-    if(bar->t1<0. || t>=bar->t1) return GetBarLogDamp(index,t);
-    if(t<=bar->t0) return -INFINITY;
-
-    // The usual bar growth polynomial, expressed without cancellation at t0.
-    const double progress = (t-bar->t0)/(bar->t1-bar->t0);
-    return 3.*log(progress)+log(10.+progress*(6.*progress-15.))+GetBarLogDamp(index,t);
-}
-
 void InitializeBarPotentialMcGough(const int BarIndex, StructDehnen2000 InputBarParam){
     const char *error = McGoughParameterError(&InputBarParam);
     if(error){
@@ -2287,7 +2371,7 @@ static void McGoughDiagnosticProfiles(int index, double x, double *g, double *gs
 static void EvaluateMcGoughBar(int index, double t, double R, double phi, double z,
                               double *pot, double *a_R, double *a_phi, double *a_z){
     const StructDehnen2000 *bar = &BarParam[index];
-    const double log_amplitude = McGoughLogAmplitude(index,t);
+    const double log_amplitude = GetBarLogAmplitude(index,t);
     if(log_amplitude==-INFINITY || bar->Mbar==0.){
         if(pot)   *pot = 0.;
         if(a_R)   *a_R = 0.;
@@ -2375,7 +2459,7 @@ static void EvaluateMcGoughBar(int index, double t, double R, double phi, double
 double RhoMcGoughBar(int index, double t, double R, double phi, double z){
     // Eq. (12) as a direct convolution of the Gaussian density and the needle.
     const StructDehnen2000 *bar = &BarParam[index];
-    const double log_amplitude = McGoughLogAmplitude(index,t);
+    const double log_amplitude = GetBarLogAmplitude(index,t);
     if(log_amplitude==-INFINITY || bar->Mbar==0.) return 0.;
     const double phase = phi-BarPositionAngle(index,t,0.);
     const double x = fabs(R*cos(phase)), y = R*sin(phase);
@@ -2462,11 +2546,22 @@ static void CheckMcGouchBar(const int BarIndex){
 // ref. Williams & Evans MNRAS,(2020), 469, 4414
 static double fact_Williams_rho[BAR_NUMB]; // = 0.e0;
 static double fact_Williams_pot[BAR_NUMB]; // = 0.e0;
+static void SetWilliamsEvansNormalization(int index){
+    const StructDehnen2000 *bar = &BarParam[index];
+    fact_Williams_rho[index] = SQ(bar->V0)/(8.*PI*MWPOT_G*bar->ab);
+    fact_Williams_pot[index] = SQ(bar->V0)/(4.*bar->ab);
+}
+
 void InitializeBarPotentialWilliamsEvans(const int BarIndex, StructDehnen2000 InputBarParam){
+    const char *error = WilliamsEvansParameterError(&InputBarParam);
+    if(error){
+        fprintf(stderr,"%s: %s\n",__func__,error);
+        return;
+    }
 
     // ref -- void InitializeBarPotentialMcGough(StructDehnen2000 InputBarParam);
     double dt = 1.e-4*MWPOT_MYR;
-    BarParam[BarIndex].BarModelID = InputBarParam.BarModelID;
+    BarParam[BarIndex].BarModelID = WilliamsBarModel;
     BarParam[BarIndex].mode       = InputBarParam.mode      ;
     BarParam[BarIndex].t0         = InputBarParam.t0        ;
     BarParam[BarIndex].t1         = InputBarParam.t1        ; // full amplitude time
@@ -2485,8 +2580,7 @@ void InitializeBarPotentialWilliamsEvans(const int BarIndex, StructDehnen2000 In
     BarParam[BarIndex].ab         = InputBarParam.ab;   // half length of the bar
     BarParam[BarIndex].qb         = InputBarParam.qb;   // flattening parameter q
     
-    fact_Williams_rho[BarIndex]   = SQ(BarParam[BarIndex].V0)/(8.*PI*MWPOT_G*BarParam[BarIndex].ab*SQ(BarParam[BarIndex].qb));
-    fact_Williams_pot[BarIndex]   = SQ(BarParam[BarIndex].V0)/(4.*BarParam[BarIndex].ab);
+    SetWilliamsEvansNormalization(BarIndex);
     
     if(MPIGetMyID() == MPI_ROOT_RANK){
         char ModelName[100];
@@ -2523,94 +2617,162 @@ void InitializeBarPotentialWilliamsEvans(const int BarIndex, StructDehnen2000 In
     return ;
 }
 
-static double RhoWilliamsEvansBar_Body(const int BarIndex, double chi, double y, double z){
-    // eq.(7) of Williams & Evans (2017)
-    double q2  = SQ(BarParam[BarIndex].qb);
-    double Rc2 = SQ(BarParam[BarIndex].Rb);
-    double y2  = SQ(y);
-    double z2  = SQ(z);
-    double T2  = Rc2+y2+z2/q2;
-    double T   = sqrt(T2);
-    // q^2/2 times the Laplacian of PotWilliamsEvansBar_Body(chi,T)
-    return chi*(q2*Rc2+(1.-1./q2)*z2)/(T2*(SQ(chi)+T2)) + ((1.+q2)*Rc2+y2+z2)*atan(chi/T)/(T*T2);
+enum WilliamsEvansQuantity{
+    WilliamsEvansDensity, WilliamsEvansPotential,
+    WilliamsEvansRadial, WilliamsEvansAzimuthal, WilliamsEvansVertical
+};
+
+static const double WilliamsEvansPotentialOffset = 49.481059088356339;
+
+// Positive nodes of the 12-point Gauss-Legendre rule. Each node is evaluated
+// at both shifts to average the logarithmic kernel over the whole needle.
+static const double WilliamsEvansRule[][2] = {
+    {0.12523340851146891, 0.24914704581340279},
+    {0.36783149899818019, 0.23349253653835481},
+    {0.58731795428661745, 0.20316742672306592},
+    {0.76990267419430469, 0.16007832854334623},
+    {0.90411725637047486, 0.10693932599531843},
+    {0.98156063424671925, 0.04717533638651183},
+};
+
+static double WilliamsEvansDensityWeight(double q, double inv_q2, double core, double y, double z){
+    const double polar = q<1. ? fma(2.*q,q,-1.)*inv_q2 : 2.-inv_q2;
+    return (2.+inv_q2)*SQ(core)+inv_q2*SQ(y)+polar*SQ(z);
 }
+
+static double WilliamsEvansShortNeedle(const StructDehnen2000 *bar, enum WilliamsEvansQuantity quantity,
+                                      double R, double cosine, double sine, double height, double radius){
+    const double r = R/radius, x = r*cosine, y = r*sine;
+    const double a = bar->ab/radius, core = bar->Rb/radius, z = height/radius;
+    const double transverse = SQ(core)+SQ(y)+SQ(z);
+    const double inv_q2 = SQ(1./bar->qb);
+    const double density_base = WilliamsEvansDensityWeight(bar->qb,inv_q2,core,y,z);
+    const double force_scale = -SQ(bar->V0)/radius;
+    double integral = 0.;
+    for(size_t i=0; i<sizeof WilliamsEvansRule/sizeof *WilliamsEvansRule; i++){
+        const double node = WilliamsEvansRule[i][0], weight = WilliamsEvansRule[i][1];
+        const double shift = a*node;
+        const double xm = SQ(x-shift), xp = SQ(x+shift);
+        const double dm = xm+transverse, dp = xp+transverse;
+        double paired;
+        switch(quantity){
+            case WilliamsEvansDensity:
+                paired = 0.5*((density_base+inv_q2*xm)/SQ(dm)+(density_base+inv_q2*xp)/SQ(dp));
+                break;
+            case WilliamsEvansPotential:
+                paired = 0.5*(log(dm)+log(dp));
+                break;
+            case WilliamsEvansAzimuthal:
+                // Pair the shifts using D(x+shift)-D(x-shift)=4*x*shift.
+                paired = SQ(node)/(dm*dp);
+                break;
+            case WilliamsEvansRadial:
+                paired = 0.5*((r-cosine*shift)/dm+(r+cosine*shift)/dp);
+                break;
+            case WilliamsEvansVertical:
+                paired = 0.5*(1./dm+1./dp);
+                break;
+            default:
+                return NAN;
+        }
+        integral += weight*paired;
+    }
+
+    switch(quantity){
+        case WilliamsEvansDensity:   return (-force_scale/radius)/(4.*PI*MWPOT_G)*integral;
+        case WilliamsEvansPotential: return SQ(bar->V0)*(WilliamsEvansPotentialOffset+1.+log(radius)+0.5*integral);
+        case WilliamsEvansRadial:    return force_scale*integral;
+        case WilliamsEvansAzimuthal: return force_scale*(2.*x*sine*SQ(a)*integral);
+        case WilliamsEvansVertical:  return force_scale*(z/bar->qb)*integral;
+    }
+    return NAN;
+}
+
+static double WilliamsEvansSincDeficit(double angle){
+    if(angle>=0.25) return 1.-sin(angle)/angle;
+    const double angle2 = SQ(angle);
+    return angle2*(1./6.+angle2*(-1./120.+angle2*(1./5040.+angle2*(-1./362880.+angle2/39916800.))));
+}
+
+static double WilliamsEvansField(const int index, double t, double R, double phi, double z,
+                                enum WilliamsEvansQuantity quantity){
+    const double half_amplitude = exp(0.5*GetBarLogAmplitude(index,t));
+    if(half_amplitude==0.) return 0.;
+    const StructDehnen2000 *bar = &BarParam[index];
+    const double phase = phi-BarPositionAngle(index,t,0.);
+    const double cosine = cos(phase), sine = sin(phase);
+    const double x = R*cosine, y = R*sine, height = z/bar->qb;
+    const double T = hypot(hypot(bar->Rb,y),height);
+    const double radius = hypot(x,T);
+    if(bar->ab<=0.125*radius){
+        // Here the kernel is smooth over the needle. Integrating its average
+        // avoids small endpoint differences and cancellation in a_phi.
+        const double field = WilliamsEvansShortNeedle(bar,quantity,R,cosine,sine,height,radius);
+        return (field*half_amplitude)*half_amplitude;
+    }
+
+    // Evaluate the endpoint differences with dimensionless coordinates.
+    const double scale = fmax(bar->ab,radius);
+    const double xs = fabs(x)/scale, a = bar->ab/scale, ts = T/scale;
+    const double lo = (fabs(x)-bar->ab)/scale, hi = xs+a;
+    const double angle_denominator = fma(lo,hi,SQ(ts));
+    const double angle = atan2(2.*a*ts,angle_denominator);
+    double field;
+    if(quantity==WilliamsEvansVertical){
+        field = -2.*fact_Williams_pot[index]*((height/T)/bar->qb)*angle;
+    }else{
+        const double r_lo = hypot(lo,ts), r_hi = hypot(hi,ts);
+        if(quantity==WilliamsEvansDensity){
+            const double inv_q2 = SQ(1./bar->qb);
+            const double transverse = WilliamsEvansDensityWeight(bar->qb,inv_q2,bar->Rb/T,y/T,height/T);
+            // The chi=T*tan(theta) substitution gives positive cos^2 and
+            // sin^2 integrals. Compute their small parts without subtraction.
+            const double cos_sum = (ts/r_lo)*(ts/r_hi)-(lo/r_lo)*(hi/r_hi);
+            const double sin_sum = 2.*(ts/r_lo)*(xs/r_hi);
+            const double plus = cos_sum<0. ? SQ(sin_sum)/(1.-cos_sum) : 1.+cos_sum;
+            const double minus = cos_sum>0. ? SQ(sin_sum)/(1.+cos_sum) : 1.-cos_sum;
+            const double deficit = WilliamsEvansSincDeficit(angle);
+            const double average = 0.5*((transverse+inv_q2)*deficit
+                                       +(transverse*plus+inv_q2*minus)*(1.-deficit));
+            // At small angles atan(u)/u is 1 to double precision. Cancel T
+            // analytically so angle/T still works when T/scale rounds to zero.
+            const double angle_per_T = angle_denominator>0. && angle<1.e-8
+                                     ? (2.*a/angle_denominator)/scale : angle/T;
+            field = fact_Williams_rho[index]*(angle_per_T*average);
+        }else{
+            const double ratio = (4.*a*xs)/SQ(r_lo);
+            const double difference = isfinite(ratio) ? log1p(ratio) : 2.*(log(r_hi)-log(r_lo));
+            if(quantity==WilliamsEvansPotential){
+                field = SQ(bar->V0)*(WilliamsEvansPotentialOffset+log(scale)+0.5*(log(r_lo)+log(r_hi))
+                                     + xs*difference/(4.*a)+ts*angle/(2.*a));
+            }else{
+                const double fx = -fact_Williams_pot[index]*copysign(difference,x);
+                const double fy = -2.*fact_Williams_pot[index]*(y/T)*angle;
+                field = quantity==WilliamsEvansRadial ? fx*cosine+fy*sine : -fx*sine+fy*cosine;
+            }
+        }
+    }
+    return (field*half_amplitude)*half_amplitude;
+}
+
 double RhoWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z){
-    double gamm = phi - BarPositionAngle(BarIndex,t,0.);
-    double xb   = R*cos(gamm);
-    double yb   = R*sin(gamm);
-    double zb   = z;
-    return fact_Williams_rho[BarIndex]*(RhoWilliamsEvansBar_Body(BarIndex,xb+BarParam[BarIndex].ab,yb,zb)
-                                      - RhoWilliamsEvansBar_Body(BarIndex,xb-BarParam[BarIndex].ab,yb,zb));
+    return WilliamsEvansField(BarIndex,t,R,phi,z,WilliamsEvansDensity);
 }
 
-static double PotWilliamsEvansBar_Body(double chi, double T){
-    // eq.(5) of Williams & Evans (2017)
-    return chi*log(SQ(chi)+SQ(T)) + 2.*T*atan(chi/T);
-}
 double PotWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z){
-    double gamm = phi - BarPositionAngle(BarIndex,t,0.);
-    double xb   = R*cos(gamm);
-    double yb   = R*sin(gamm);
-    double zb   = z;
-    double T2   = SQ(BarParam[BarIndex].Rb)+SQ(yb)+SQ(zb/BarParam[BarIndex].qb);
-    double T    = sqrt(T2);
-    const double potential_offset = 49.481059088356339; // dimensionless, preserves the original potential zero
-    double potential = fact_Williams_pot[BarIndex]*(PotWilliamsEvansBar_Body(xb+BarParam[BarIndex].ab,T)
-                                                   - PotWilliamsEvansBar_Body(xb-BarParam[BarIndex].ab,T));
-    return potential+SQ(BarParam[BarIndex].V0)*potential_offset;
-}
-
-static double ForceXWilliamsEvansBar_Body(double chi, double T){
-    return log(SQ(chi)+SQ(T));    
-}
-static double ForceYWilliamsEvansBar_Body(double chi, double T){
-    return atan(chi/T);    
-}
-static double ForceZWilliamsEvansBar_Body(double chi, double T){
-    return atan(chi/T);    
+    return WilliamsEvansField(BarIndex,t,R,phi,z,WilliamsEvansPotential);
 }
 
 double ForceRWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z){
-    // eq.(9) of Williams & Evans (2017)
-    double gamm = phi - BarPositionAngle(BarIndex,t,0.);
-    double xb   = R*cos(gamm);
-    double yb   = R*sin(gamm);
-    double zb   = z;
-    double T2   = SQ(BarParam[BarIndex].Rb)+SQ(yb)+SQ(zb/BarParam[BarIndex].qb);
-    double T    = sqrt(T2);
-    double fx   = ForceXWilliamsEvansBar_Body(xb+BarParam[BarIndex].ab,T)-ForceXWilliamsEvansBar_Body(xb-BarParam[BarIndex].ab,T);
-    double fy   = ForceYWilliamsEvansBar_Body(xb+BarParam[BarIndex].ab,T)-ForceYWilliamsEvansBar_Body(xb-BarParam[BarIndex].ab,T);
-    fx *= -fact_Williams_pot[BarIndex];
-    fy *= -fact_Williams_pot[BarIndex]*2.*yb/T;
-    return  fx*cos(gamm) + fy*sin(gamm);
+    return WilliamsEvansField(BarIndex,t,R,phi,z,WilliamsEvansRadial);
 }
 
 double ForceAWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z){
-    // eq.(9) of Williams & Evans (2017)
-    double gamm = phi - BarPositionAngle(BarIndex,t,0.);
-    double xb   = R*cos(gamm);
-    double yb   = R*sin(gamm);
-    double zb   = z;
-    double T2   = SQ(BarParam[BarIndex].Rb)+SQ(yb)+SQ(zb/BarParam[BarIndex].qb);
-    double T    = sqrt(T2);
-    double fx   = ForceXWilliamsEvansBar_Body(xb+BarParam[BarIndex].ab,T)-ForceXWilliamsEvansBar_Body(xb-BarParam[BarIndex].ab,T);
-    double fy   = ForceYWilliamsEvansBar_Body(xb+BarParam[BarIndex].ab,T)-ForceYWilliamsEvansBar_Body(xb-BarParam[BarIndex].ab,T);
-    fx *= -fact_Williams_pot[BarIndex];
-    fy *= -fact_Williams_pot[BarIndex]*2.*yb/T;
-    return -fx*sin(gamm) + fy*cos(gamm);
+    return WilliamsEvansField(BarIndex,t,R,phi,z,WilliamsEvansAzimuthal);
 }
 
 double ForceZWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z){
-    // eq.(9) of Williams & Evans (2017)
-    double gamm = phi - BarPositionAngle(BarIndex,t,0.);
-    double xb   = R*cos(gamm);
-    double yb   = R*sin(gamm);
-    double zb   = z;
-    double T2   = SQ(BarParam[BarIndex].Rb)+SQ(yb)+SQ(zb/BarParam[BarIndex].qb);
-    double T    = sqrt(T2);
-    double fz   = ForceZWilliamsEvansBar_Body(xb+BarParam[BarIndex].ab,T)-ForceZWilliamsEvansBar_Body(xb-BarParam[BarIndex].ab,T);
-    fz *= -fact_Williams_pot[BarIndex]*2.*zb/(SQ(BarParam[BarIndex].qb)*T);
-    return fz;
+    return WilliamsEvansField(BarIndex,t,R,phi,z,WilliamsEvansVertical);
 }
 
 
@@ -2643,35 +2805,119 @@ static double NormarizedRhoDwekWangBar(double t, double R, double phi, double z)
     double zb = z;
     double r1 = pow(SQ(SQ(xb/x0_Dwek)+SQ(yb/y0_Dwek))+pow(zb/z0_Dwek,4.0),0.25);
     double r2 = sqrt((q2_Dwek*(SQ(xb)+SQ(yb))+SQ(zb))/SQ(z0_Dwek)); 
-    if(r2==0.e0)    return 0.e0;
+    if(r2==0.e0)    return INFINITY;
     return exp(-0.5*SQ(r1)) + pow(r2,-1.85)*exp(-r2);
 }
-static double InregratedNormalizedRhoDwekWangBar(double t){
-    double Mtot = 0.e0;
-    double Width = 3.*x0_Dwek;
-    //double dx = 0.01*MWPOT_KPC, dy = dx, dz = dx;
-    double dx = 0.01*Width, dy = dx, dz = dx;
-    int nX = 2.0*Width/dx, nY = nX, nZ = nX;
-    for(int ix=0;ix<nX;ix++){
-    for(int iy=0;iy<nY;iy++){
-    for(int iz=0;iz<nZ;iz++){
-        double x = -Width+ix*dx;
-        double y = -Width+iy*dy;
-        double z = -Width+iz*dz;
-        double R = sqrt(SQ(x)+SQ(y));
-        double r = sqrt(SQ(R)+SQ(z));
-        if(R==0.e0) continue;
-        double phi = acos(x/R);
-        if(y<0.0)   phi = 2.*PI - phi;
-        double rho = NormarizedRhoDwekWangBar(t,R,phi,z);
-        Mtot += rho;
-        //fprintf(stderr,"%f %f %f %e %e\n",x/MWPOT_KPC,y/MWPOT_KPC,z/MWPOT_KPC,rho,Mtot);
-        //exit(1);
-    }}}
-    return Mtot*dx*dy*dz;
+static double DwekMassIntegral(void){
+    // In bar coordinates, set u=(x/x0)^2+(y/y0)^2 and v=(z/z0)^2.
+    // Polar integration over (u,v) gives the Gaussian's full-space integral.
+    double gaussian = (SQ(PI)/SQRT_2)*(GammaFunc(0.25)/GammaFunc(0.75))*x0_Dwek*y0_Dwek*z0_Dwek;
+    // In spheroid-scaled coordinates the nucleus has radial weight r2^0.15 exp(-r2).
+    double cusp_radius = z0_Dwek/sqrt(q2_Dwek);
+    double cusp = 4.*PI*GammaFunc(1.15)*SQ(cusp_radius)*z0_Dwek;
+    return gaussian+cusp;
 }
-void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012){ 
-   
+
+enum { DWEK_PROJECTION_ORDER = 96 };
+
+// Integrate rho times the potential basis in the bar frame (Wang et al., eq. 9).
+// Each component uses coordinates scaled by its own axes to resolve thin shapes.
+static void ProjectDwekDensityComponent(double a, double b, double c, bool cusp,
+                                        const double nodes[], const double weights[], double mass_integral){
+    double radii[DWEK_PROJECTION_ORDER], radial_weights[DWEK_PROJECTION_ORDER];
+    for(int k=0; k<DWEK_PROJECTION_ORDER; k++){
+        double v = nodes[k];
+        // Set u=64*v^4 for the cusp so its u^0.15 mass integrand is smooth at zero.
+        double u = cusp ? 64.*SQ(SQ(v)) : 12.*v;
+        radii[k] = u;
+        radial_weights[k] = cusp ? weights[k]*256.*CUBE(v)*pow(u,0.15)*exp(-u)
+                                 : weights[k]*12.*SQ(u)*exp(-0.5*SQ(u));
+    }
+
+    bool axisymmetric = a==b;
+    int azimuth_count = axisymmetric ? 1 : DWEK_PROJECTION_ORDER;
+    // Fold the eight octants into the solid-angle weight and use the density API's mass integral.
+    double volume_factor = 2.*SQ(PI)*a*b*c/mass_integral;
+    for(int i=0; i<DWEK_PROJECTION_ORDER; i++){
+        double polar = 0.5*PI*nodes[i];
+        double mu = cos(polar), transverse = sin(polar);
+        // Rescale the boxy Gaussian along each ray to exp(-u^2/2).
+        double stretch = cusp ? 1. : 1./sqrt(hypot(SQ(transverse),SQ(mu)));
+        for(int j=0; j<azimuth_count; j++){
+            double azimuth = axisymmetric ? 0. : 0.5*PI*nodes[j];
+            double x = a*transverse*cos(azimuth), y = b*transverse*sin(azimuth), z = c*mu;
+            double ray = hypot(hypot(x,y),z);
+            double direction_cos = z/ray;
+            double bar_azimuth = atan2(y,x);
+            double radius_scale = ray*stretch/rs_Dwek;
+            double angular_weight = volume_factor*weights[i]*transverse*CUBE(stretch);
+            if(!axisymmetric) angular_weight *= weights[j];
+
+            double radial_moments[4][4] = {{0.}};
+            for(int k=0; k<DWEK_PROJECTION_ORDER; k++){
+                double s = radius_scale*radii[k];
+                double inv = 1./(1.+s);
+                double xi = (s-1.)*inv;
+                double envelope = inv*radial_weights[k];
+                double degree_step = SQ((s*inv)*inv);
+                for(int l=0; l<=6; l+=2){
+                    for(int n=0; n<=3-l/2; n++)
+                        radial_moments[l/2][n] += envelope*GegenbauerFunc(n,2.*l+1.5,xi);
+                    envelope *= degree_step;
+                }
+            }
+            for(int l=0; l<=6; l+=2){
+                for(int m=0; m<=(axisymmetric ? 0 : l); m+=2){
+                    double angular = angular_weight*AssociatedLegendreFunc(l,m,direction_cos)*cos(m*bar_azimuth);
+                    for(int n=0; n<=3-l/2; n++)
+                        A_Wang2012[n][l][m] += angular*radial_moments[l/2][n];
+                }
+            }
+        }
+    }
+}
+
+static void UpdateDwekExpansion(double mass_integral){
+    // Project every shape from its density so the coefficients vary continuously with the parameters.
+    gsl_integration_glfixed_table *rule = gsl_integration_glfixed_table_alloc(DWEK_PROJECTION_ORDER);
+    if(!rule){
+        fprintf(stderr,"%s: cannot allocate the quadrature rule\n",__func__);
+        exit(EXIT_FAILURE);
+    }
+    double nodes[DWEK_PROJECTION_ORDER], weights[DWEK_PROJECTION_ORDER];
+    for(int i=0; i<DWEK_PROJECTION_ORDER; i++)
+        gsl_integration_glfixed_point(0.,1.,i,&nodes[i],&weights[i],rule);
+    gsl_integration_glfixed_table_free(rule);
+
+    memset(A_Wang2012,0,sizeof A_Wang2012);
+    ProjectDwekDensityComponent(x0_Dwek,y0_Dwek,z0_Dwek,false,nodes,weights,mass_integral);
+    double cusp_radius = z0_Dwek/sqrt(q2_Dwek);
+    ProjectDwekDensityComponent(cusp_radius,cusp_radius,z0_Dwek,true,nodes,weights,mass_integral);
+
+    // Divide the projection by the radial and angular basis norms (eqs. 11-12).
+    for(int l=0; l<=6; l+=2){
+        double lambda = 2.*l+1.5;
+        for(int n=0; n<=3-l/2; n++){
+            double K = 0.5*n*(n+4.*l+3.)+(l+1.)*(2.*l+1.);
+            double radial_norm = ldexp(K*GammaFunc(n+2.*lambda)/
+                (Factorial(n)*(n+lambda)*SQ(GammaFunc(lambda))),-8*l-6);
+            for(int m=0; m<=l; m+=2){
+                double angular_norm = (m==0 ? 4. : 2.)*PI*Factorial(l+m)/((2.*l+1.)*Factorial(l-m));
+                A_Wang2012[n][l][m] /= radial_norm*angular_norm;
+            }
+        }
+    }
+}
+
+void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012){
+    const char *error = DwekWangShapeError(&MWParamWang2012);
+    if(!error)
+        error = LinearBarRotationError(MWParamWang2012.mode,MWParamWang2012.te);
+    if(error){
+        fprintf(stderr,"%s: %s\n",__func__,error);
+        return;
+    }
+
     double dt = 1.e-4*MWPOT_MYR;
     //double Vc = 220, R0 = 8.0;
     //double te = 5.0*MWPOT_GYR;
@@ -2686,7 +2932,7 @@ void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012){
     BarParam[BarIndexDwek].tdown      = MWParamWang2012.tdown;
     BarParam[BarIndexDwek].phib0      = MWParamWang2012.phib;
     // Keep the Dwek model's 90-degree offset in its dynamical orientation.
-    InitializeBarPositionAngle(BarIndexDwek,MWParamWang2012.phib+90.0*DegToRad,dt);
+    SetBarPositionAngle(BarIndexDwek,MWParamWang2012.phib+90.0*DegToRad,dt);
 
     if(MPIGetMyID() == MPI_ROOT_RANK){
         char ModelName[100];
@@ -2721,6 +2967,7 @@ void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012){
     bool shape_changed = first_wang2012
                       || x0_Dwek!=MWParamWang2012.x0 || y0_Dwek!=MWParamWang2012.y0
                       || z0_Dwek!=MWParamWang2012.z0 || q2_Dwek!=MWParamWang2012.q2;
+    bool basis_changed = shape_changed || rs_Dwek!=MWParamWang2012.rs;
     x0_Dwek   = MWParamWang2012.x0;
     y0_Dwek   = MWParamWang2012.y0;
     z0_Dwek   = MWParamWang2012.z0;
@@ -2729,41 +2976,15 @@ void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012){
     rs_Dwek   = MWParamWang2012.rs;
     static double normalized_mass_Dwek = 0.e0;
     if(shape_changed)
-        normalized_mass_Dwek = InregratedNormalizedRhoDwekWangBar(BarParam[BarIndexDwek].te);
+        normalized_mass_Dwek = DwekMassIntegral();
     Rho0_Dwek = MWParamWang2012.Mb/normalized_mass_Dwek;
+    if(basis_changed)
+        UpdateDwekExpansion(normalized_mass_Dwek);
+    RefreshSpiralCircularVelocityTables(MWModelWang2012);
 
     if(first_wang2012==true){
-        //fprintf(stderr,"rho0 = %e %e\n",rho0/(MWPOT_MSUN/CUBE(MWPOT_KPC)),Rho0_Dwek/(MWPOT_MSUN/CUBE(MWPOT_KPC)));
-   
-        /// 20 Hernquist-Ostriker expansion coefficient (Table 1 of Wang et al. 2012)
-        for(int n=0; n<=3; n++){
-        for(int l=0; l<=6; l++){
-        for(int m=0; m<=6; m++){
-            A_Wang2012[n][l][m] = 0.e0;
-        }}}
-        A_Wang2012[0][0][0] =  1.509; 
-        A_Wang2012[1][0][0] = -0.086; 
-        A_Wang2012[2][0][0] = -0.033; 
-        A_Wang2012[3][0][0] = -0.020; 
-        A_Wang2012[0][2][0] = -2.606; 
-        A_Wang2012[1][2][0] = -0.221; 
-        A_Wang2012[2][2][0] = -0.001; 
-        A_Wang2012[0][2][2] =  0.665; 
-        A_Wang2012[1][2][2] =  0.129; 
-        A_Wang2012[2][2][2] =  0.006; 
-        A_Wang2012[0][4][0] =  6.406; 
-        A_Wang2012[1][4][0] =  1.295; 
-        A_Wang2012[0][4][2] = -0.660; 
-        A_Wang2012[1][4][2] = -0.140; 
-        A_Wang2012[0][4][4] =  0.044; 
-        A_Wang2012[1][4][4] = -0.012; 
-        A_Wang2012[0][6][0] = -5.859; 
-        A_Wang2012[0][6][2] =  0.984; 
-        A_Wang2012[0][6][4] = -0.030; 
-        A_Wang2012[0][6][6] =  0.001; 
-
         if(MPIGetMyID() == MPI_ROOT_RANK){
-            fprintf(stderr," rho0 = %e Msun/kpc2\n",Rho0_Dwek/(MWPOT_MSUN/CUBE(MWPOT_KPC)));
+            fprintf(stderr," rho0 = %e Msun/kpc3\n",Rho0_Dwek/(MWPOT_MSUN/CUBE(MWPOT_KPC)));
             fprintf(stderr," x0 = %f kpc\n",x0_Dwek/MWPOT_KPC);
             fprintf(stderr," y0 = %f kpc\n",y0_Dwek/MWPOT_KPC);
             fprintf(stderr," z0 = %f kpc\n",z0_Dwek/MWPOT_KPC);
@@ -2776,7 +2997,9 @@ void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012){
 }
 double RhoDwekWangBar(double t, double R, double phi, double z){
     // eq. (1)-(3) of Wang et al. (2012)
-    return Rho0_Dwek*NormarizedRhoDwekWangBar(t,R,phi,z);
+    double normalized_density = NormarizedRhoDwekWangBar(t,R,phi,z);
+    if(Rho0_Dwek==0. && isinf(normalized_density)) return 0.;
+    return Rho0_Dwek*normalized_density;
 }
 
 double PotAccDwekWangBar(double t, double R, double phi, double z, double *Pot, double *a_R, double *a_phi, double *a_z){
@@ -2787,21 +3010,28 @@ double PotAccDwekWangBar(double t, double R, double phi, double z, double *Pot, 
     double xg = (s-1.)/(s+1.);
     double cos_theta = r==0.e0 ? 1.e0 : z/r;
     double sin_theta = r==0.e0 ? 0.e0 : R/r;
+    double sin2_theta = SQ(sin_theta);
+    // For even m, P_l^m(x) = (2m-1)!! sin(theta)^m C_(l-m)^(m+1/2)(x).
+    // Keep the sine from R/r so the angular terms survive when z/r rounds to +/-1.
+    const double legendre_scale_over_sin[] = {0., 3.*sin_theta,
+        105.*sin_theta*sin2_theta, 10395.*sin_theta*SQ(sin2_theta)};
 
-    double pot = 0.e0, d_dr = 0.e0, d_dphi = 0.e0, d_dtheta = 0.e0;
+    double pot = 0.e0, d_dr = 0.e0, d_dphi_over_sin = 0.e0, d_dtheta = 0.e0;
     for(int m=0; m<=6; m+=2){
         double cos_mphi = cos(m*phase);
         double sin_mphi = sin(m*phase);
+        double legendre_scale = m==0 ? 1. : sin_theta*legendre_scale_over_sin[m/2];
         for(int l=m; l<=6; l+=2){
             double radial = pow(s,l)*pow(1.+s,-2*l-1);
             double radial_deriv = -(2*l+1)*radial/(1.+s);
             if(l>0)
                 radial_deriv += l*pow(s,l-1)*pow(1.+s,-2*l-1);
 
-            double Plm = AssociatedLegendreFunc(l,m,cos_theta);
-            // The theta derivative vanishes on the axis for the even m used here.
-            double dPlm_dtheta = fabs(cos_theta)==1.e0 ? 0.e0
-                : -sin_theta*AssociatedLegendreFunc_deriv(l,m,cos_theta);
+            double angular = GegenbauerFunc(l-m,m+0.5,cos_theta);
+            double dAngular_dtheta = -(2.*m+1.)*sin_theta*GegenbauerFunc(l-m-1,m+1.5,cos_theta);
+            double Plm = legendre_scale*angular;
+            double Plm_over_sin = legendre_scale_over_sin[m/2]*angular;
+            double dPlm_dtheta = m*cos_theta*Plm_over_sin + legendre_scale*dAngular_dtheta;
             double lambda = 2.*l+1.5;
             for(int n=0; n<=3-l/2; n++){
                 double coeff = A_Wang2012[n][l][m];
@@ -2811,7 +3041,7 @@ double PotAccDwekWangBar(double t, double R, double phi, double z, double *Pot, 
                 double d_basis = radial_deriv*Gn + 2.*radial*dGn/SQ(1.+s);
                 pot      += coeff*basis*Plm*cos_mphi;
                 d_dr     += coeff*d_basis*Plm*cos_mphi/rs_Dwek;
-                d_dphi   -= coeff*basis*Plm*m*sin_mphi;
+                d_dphi_over_sin -= coeff*basis*Plm_over_sin*m*sin_mphi;
                 d_dtheta += coeff*basis*dPlm_dtheta*cos_mphi;
             }
         }
@@ -2821,27 +3051,30 @@ double PotAccDwekWangBar(double t, double R, double phi, double z, double *Pot, 
     double a_r = r==0.e0 ? 0.e0 : scale*d_dr;
     double a_theta = r==0.e0 ? 0.e0 : scale*d_dtheta/r;
     *a_R = a_r*sin_theta + a_theta*cos_theta;
-    *a_phi = R==0.e0 ? 0.e0 : scale*d_dphi/R;
+    *a_phi = r==0.e0 ? 0.e0 : scale*d_dphi_over_sin/r;
     *a_z = a_r*cos_theta - a_theta*sin_theta;
 
     return 0.e0;
 }
 
-static double Pot, ab_R, ab_phi, ab_z;
 double PotDwekWangBar(double t, double R, double phi, double z){
-    PotAccDwekWangBar(t,R,phi,z,&Pot,&ab_R,&ab_phi,&ab_z);
-    return Pot;
+    double pot, a_R, a_phi, a_z;
+    PotAccDwekWangBar(t,R,phi,z,&pot,&a_R,&a_phi,&a_z);
+    return pot;
 }
 double ForceRDwekWangBar(double t, double R, double phi, double z){
-    PotAccDwekWangBar(t,R,phi,z,&Pot,&ab_R,&ab_phi,&ab_z);
-    return ab_R;
+    double pot, a_R, a_phi, a_z;
+    PotAccDwekWangBar(t,R,phi,z,&pot,&a_R,&a_phi,&a_z);
+    return a_R;
 }
 double ForceADwekWangBar(double t, double R, double phi, double z){
-    PotAccDwekWangBar(t,R,phi,z,&Pot,&ab_R,&ab_phi,&ab_z);
-    return ab_phi;
+    double pot, a_R, a_phi, a_z;
+    PotAccDwekWangBar(t,R,phi,z,&pot,&a_R,&a_phi,&a_z);
+    return a_phi;
 }
 double ForceZDwekWangBar(double t, double R, double phi, double z){
-    PotAccDwekWangBar(t,R,phi,z,&Pot,&ab_R,&ab_phi,&ab_z);
-    return ab_z;
+    double pot, a_R, a_phi, a_z;
+    PotAccDwekWangBar(t,R,phi,z,&pot,&a_R,&a_phi,&a_z);
+    return a_z;
 }
 #endif

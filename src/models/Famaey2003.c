@@ -51,6 +51,7 @@ void InitializeMilkyWayPotentialFamaey2003(void){
                 MWParamFamaey2003.halo.k ,MWParamFamaey2003.halo.a /MWPOT_KPC,MWParamFamaey2003.halo.c /MWPOT_KPC);
     }
 
+    RefreshSpiralCircularVelocityTables(MWModelFamaey2003);
     return ;
 }
         

@@ -199,6 +199,7 @@ void InitializeMilkyWayPotentialBaba2018(void){
     }
     //exit(1);
 
+    RefreshSpiralCircularVelocityTables(MWModelBaba2018);
     return ;
 }
 
@@ -346,6 +347,7 @@ void InitializeMilkyWayPotentialBaba2018PureDisk(void){ // rigid pure disk
     }
     //exit(1);
 
+    RefreshSpiralCircularVelocityTables(MWModelBaba2018PureDisk);
     return ;
 }
 
@@ -493,6 +495,7 @@ void InitializeMilkyWayPotentialBaba2018LiveDisk(void){
     }
     //exit(1);
 
+    RefreshSpiralCircularVelocityTables(MWModelBaba2018LiveDisk);
     return ;
 }
 
@@ -641,6 +644,7 @@ void InitializeMilkyWayPotentialBaba2018LiveThinThickDisks(void){
     }
     //exit(1);
 
+    RefreshSpiralCircularVelocityTables(MWModelBaba2018LiveThinThickDisks);
     return ;
 }
 
@@ -787,6 +791,7 @@ void InitializeMilkyWayPotentialBaba2018LiveThinThickDisksBulge(void){
     }
     //exit(1);
 
+    RefreshSpiralCircularVelocityTables(MWModelBaba2018LiveThinThickDisksBulge);
     return ;
 }
 
@@ -921,6 +926,7 @@ void InitializeMilkyWayPotentialBaba2018UserInput(StructBaba2018 MWParamInput){
     }
     //exit(1);
 
+    RefreshSpiralCircularVelocityTables(MWModelBaba2018UserInput);
     return ;
 }
 

@@ -182,7 +182,7 @@ static void CheckWilliamsEvansBar(void){
     StructDehnen2000 bar = BaseBar(WilliamsBarModel);
     bar.Rb = 0.5*MWPOT_KPC;
     bar.ab = 3.0*MWPOT_KPC;
-    bar.qb = 0.7;
+    bar.qb = 0.9;
     bar.V0 = 150.*MWPOT_KMS;
     InitializeBarPotentialWilliamsEvans(0,bar);
     double t = 0.3*MWPOT_GYR;
@@ -193,6 +193,212 @@ static void CheckWilliamsEvansBar(void){
     CheckBarForces("Williams-Evans bar",PotBarWilliams,0,WilliamsBarModel,t,2.5*MWPOT_KPC,0.4,0.3*MWPOT_KPC,1.e-6);
     CheckPoisson("Williams-Evans bar",PotBarWilliams,RhoBarWilliams,0,t,0.,0.,0.,1.e-4);
     CheckPoisson("Williams-Evans bar",PotBarWilliams,RhoBarWilliams,0,t,1.3*MWPOT_KPC,-0.6*MWPOT_KPC,0.4*MWPOT_KPC,1.e-4);
+}
+
+static void CheckWilliamsEvansGrowthAndDamping(void){
+    StructDehnen2000 bar = BaseBar(WilliamsBarModel);
+    bar.Rb = 0.5*MWPOT_KPC;
+    bar.ab = 3.*MWPOT_KPC;
+    bar.qb = 0.9;
+    bar.V0 = 150.*MWPOT_KMS;
+    bar.Wb = 0.;
+    bar.phib = 0.35;
+    const double R = 2.5*MWPOT_KPC, phi = 0.8, z = 0.3*MWPOT_KPC;
+    const CylPotential fields[] = {RhoWilliamsEvansBar,PotWilliamsEvansBar,
+                                   ForceRWilliamsEvansBar,ForceAWilliamsEvansBar,ForceZWilliamsEvansBar};
+    InitializeBarPotentialWilliamsEvans(1,bar);
+
+    bar.t0 = 100.*MWPOT_MYR;
+    bar.t1 = 200.*MWPOT_MYR;
+    bar.tbpx = 300.*MWPOT_MYR;
+    bar.tdamp = 50.*MWPOT_MYR;
+    InitializeBarPotentialWilliamsEvans(0,bar);
+    const double epochs[][2] = {{50.,0.},{100.,0.},{150.,0.5},{200.,1.},{300.,1.},{350.,exp(-1.)}};
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++){
+        const double full = fields[j](1,0.,R,phi,z);
+        for(size_t i=0; i<sizeof epochs/sizeof epochs[0]; i++){
+            char label[96];
+            snprintf(label,sizeof label,"Williams-Evans growth and damping at %g Myr, field %zu",epochs[i][0],j);
+            CheckRelative(label,fields[j](0,epochs[i][0]*MWPOT_MYR,R,phi,z),epochs[i][1]*full,1.e-12);
+        }
+    }
+
+    bar.t1 = bar.t0;
+    InitializeBarPotentialWilliamsEvans(0,bar);
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++){
+        CheckClose("Williams-Evans before instantaneous growth",fields[j](0,nextafter(bar.t0,0.),R,phi,z),0.,0.);
+        CheckRelative("Williams-Evans instantaneous growth",fields[j](0,bar.t0,R,phi,z),fields[j](1,0.,R,phi,z),1.e-12);
+    }
+
+    bar.t1 = -1.;
+    bar.tbpx = 0.;
+    bar.tdamp = MWPOT_MYR;
+    InitializeBarPotentialWilliamsEvans(0,bar);
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++){
+        const double full = fields[j](1,0.,R,phi,z);
+        const double expected = copysign(exp(log(fabs(full))-745.5),full);
+        CheckClose("Williams-Evans representable field after strong damping",
+                   fields[j](0,745.5*MWPOT_MYR,R,phi,z),expected,2.*nextafter(0.,1.));
+    }
+}
+
+static void CheckWilliamsEvansLengthChange(void){
+    StructDehnen2000 bar = BaseBar(WilliamsBarModel);
+    bar.Rb = 0.5*MWPOT_KPC;
+    bar.ab = 3.*MWPOT_KPC;
+    bar.qb = 0.9;
+    bar.V0 = 150.*MWPOT_KMS;
+    bar.Wb = 0.;
+    bar.phib = 0.35;
+    StructDehnen2000 direct = bar;
+    direct.BarModelID = NoBarModel;
+    InitializeBarPotentialWilliamsEvans(0,direct);
+    CheckClose("Williams-Evans initial half-length",BarLength(0,0.),bar.ab,0.);
+
+    bar.ab = 4.5*MWPOT_KPC;
+    CheckClose("Williams-Evans length setter",SetBarLength(0,bar.ab),bar.ab,0.);
+    CheckClose("Williams-Evans reported half-length after setter",BarLength(0,0.),bar.ab,0.);
+    const double invalid[] = {0.,-1.,INFINITY,NAN};
+    for(size_t i=0; i<sizeof invalid/sizeof invalid[0]; i++){
+        CheckTrue("Williams-Evans rejects invalid half-length",isnan(SetBarLength(0,invalid[i])));
+        CheckClose("Williams-Evans preserves half-length after rejection",BarLength(0,0.),bar.ab,0.);
+    }
+
+    const MWPotUnits units = MWPotUnitsNative();
+    CheckClose("Williams-Evans reinitialization with a new half-length",
+               InitializeBarPotentialInUnits(&units,1,bar),EXIT_SUCCESS,0.);
+    const CylPotential fields[] = {RhoWilliamsEvansBar,PotWilliamsEvansBar,
+                                   ForceRWilliamsEvansBar,ForceAWilliamsEvansBar,ForceZWilliamsEvansBar};
+    const double points[][3] = {{2.5*MWPOT_KPC,0.8,0.3*MWPOT_KPC},
+                                {0.,0.8,1.2*MWPOT_KPC},{bar.ab,bar.phib,0.}};
+    for(size_t i=0; i<sizeof points/sizeof points[0]; i++){
+        const double R = points[i][0], phi = points[i][1], z = points[i][2];
+        for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++)
+            CheckClose("Williams-Evans length change matches reinitialization",
+                       fields[j](0,0.,R,phi,z),fields[j](1,0.,R,phi,z),0.);
+    }
+}
+
+static void CheckWilliamsEvansInitialization(void){
+    StructDehnen2000 bar = BaseBar(WilliamsBarModel);
+    bar.Rb = 0.5*MWPOT_KPC;
+    bar.ab = 3.*MWPOT_KPC;
+    bar.qb = 0.9;
+    bar.V0 = 150.*MWPOT_KMS;
+    bar.Wb = 0.;
+    bar.phib = 0.35;
+    const MWPotUnits units = MWPotUnitsNative();
+    InitializeBarPotentialWilliamsEvans(0,bar);
+    CheckClose("Williams-Evans accepts valid geometry in units",
+               InitializeBarPotentialInUnits(&units,1,bar),EXIT_SUCCESS,0.);
+
+    const double t = MWPOT_MYR, R = 2.5*MWPOT_KPC, phi = 0.8, z = 0.3*MWPOT_KPC;
+    const CylPotential fields[] = {RhoWilliamsEvansBar,PotWilliamsEvansBar,
+                                   ForceRWilliamsEvansBar,ForceAWilliamsEvansBar,ForceZWilliamsEvansBar};
+    double full[sizeof fields/sizeof fields[0]];
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++) full[j] = fields[j](0,t,R,phi,z);
+
+    const char *labels[] = {"zero ab","zero Rb","zero qb","qb=0.7","zero tdown","qb at the lower bound",
+                            "reversed growth times","NaN t0","NaN V0","linear te=0"};
+    StructDehnen2000 invalid[] = {bar,bar,bar,bar,bar,bar,bar,bar,bar,bar};
+    invalid[0].ab = 0.;
+    invalid[1].Rb = 0.;
+    invalid[2].qb = 0.;
+    invalid[3].qb = 0.7;
+    invalid[4].mode = ExpDownWb;
+    invalid[4].t1 = MWPOT_MYR;
+    invalid[4].te = 5.*MWPOT_MYR;
+    invalid[4].Wbf = 55.;
+    invalid[4].Wb = 40.;
+    invalid[4].tdown = 0.;
+    invalid[5].qb = sqrt(0.5);
+    invalid[6].t0 = 200.*MWPOT_MYR;
+    invalid[6].t1 = 100.*MWPOT_MYR;
+    invalid[7].t0 = NAN;
+    invalid[7].t1 = 200.*MWPOT_MYR;
+    invalid[8].V0 = NAN;
+    invalid[9].mode = LinearDownWb;
+    invalid[9].Wb = 40.;
+    invalid[9].dWb = 0.5;
+    invalid[9].te = 0.;
+    for(size_t i=0; i<sizeof invalid/sizeof invalid[0]; i++){
+        char label[80];
+        snprintf(label,sizeof label,"Williams-Evans rejects %s in units",labels[i]);
+        invalid[i].phib += 0.25;
+        CheckTrue(label,InitializeBarPotentialInUnits(&units,1,invalid[i])!=EXIT_SUCCESS);
+        InitializeBarPotentialWilliamsEvans(0,invalid[i]);
+        for(int index=0; index<2; index++){
+            CheckClose("Williams-Evans preserves angle after invalid input",BarPositionAngle(index,t,R),bar.phib,0.);
+            for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++)
+                CheckClose("Williams-Evans preserves fields after invalid input",fields[j](index,t,R,phi,z),full[j],0.);
+        }
+    }
+
+    bar.tbpx = 300.*MWPOT_MYR;
+    bar.tdamp = 50.*MWPOT_MYR;
+    InitializeBarPotentialWilliamsEvans(0,bar);
+    const double damping_epoch = 350.*MWPOT_MYR;
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++) full[j] = fields[j](0,damping_epoch,R,phi,z);
+
+    StructDehnen2000 nonfinite[] = {bar,bar,bar};
+    nonfinite[0].tdamp = NAN;
+    nonfinite[1].tbpx = NAN;
+    nonfinite[2].Wb = NAN;
+    for(size_t i=0; i<sizeof nonfinite/sizeof nonfinite[0]; i++){
+        InitializeBarPotentialWilliamsEvans(0,nonfinite[i]);
+        for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++)
+            CheckClose("Williams-Evans preserves damped fields after nonfinite input",
+                       fields[j](0,damping_epoch,R,phi,z),full[j],0.);
+    }
+
+    bar = invalid[4];
+    bar.qb = nextafter(sqrt(0.5),INFINITY);
+    bar.tdown = 0.001*MWPOT_MYR;
+    InitializeBarPotentialWilliamsEvans(0,bar);
+    CheckClose("Williams-Evans accepts valid geometry and exponential slowdown in units",
+               InitializeBarPotentialInUnits(&units,1,bar),EXIT_SUCCESS,0.);
+    CheckClose("Williams-Evans valid direct exponential slowdown",BarPatternSpeed(0,t),bar.Wbf,0.);
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++)
+        CheckClose("Williams-Evans valid direct and unit-aware fields",
+                   fields[j](0,t,R,phi,z),fields[j](1,t,R,phi,z),0.);
+}
+
+static void CheckWilliamsEvansPrecision(void){
+    StructDehnen2000 bar = BaseBar(WilliamsBarModel);
+    bar.V0 = 150.*MWPOT_KMS;
+    bar.Wb = 0.;
+    bar.phib = 0.35;
+    const CylPotential fields[] = {RhoWilliamsEvansBar,PotWilliamsEvansBar,
+                                   ForceRWilliamsEvansBar,ForceAWilliamsEvansBar,ForceZWilliamsEvansBar};
+    // Independent integration over the uniform needle, using the library's potential zero.
+    const struct {
+        double a, core, q, R, phi, z;
+        double expected[5];
+    } cases[] = {
+        {1.e-12,0.5,0.9,2.5,0.8,0.3,
+         {82007270.78198573,1157072.2865091905,-8508.403361344537,-3.360434274406442e-22,-1260.5042016806722}},
+        {3.,1.e-16,0.9,4.,0.35,0.,
+         {73422337.6403857,1164403.9709007195,-7297.163058957425,0.,0.}},
+        {3.,nextafter(0.,1.),0.9,4.,0.35,0.,
+         {73422337.6403857,1164403.9709007195,-7297.163058957425,0.,0.}},
+        {3.,0.5,0.9,1.e6,0.8,0.3,
+         {0.0005139563634861596,1446672.8170421969,-0.022500000000033833,-5.287456640017191e-14,-8.333333333386404e-9}},
+        {3.,1.e-16,1.e8,4.,0.35,0.,
+         {5.947209348871243e-9,1164403.9709007195,-7297.163058957425,0.,0.}}
+    };
+    for(size_t i=0; i<sizeof cases/sizeof cases[0]; i++){
+        bar.ab = cases[i].a*MWPOT_KPC;
+        bar.Rb = cases[i].core*MWPOT_KPC;
+        bar.qb = cases[i].q;
+        InitializeBarPotentialWilliamsEvans(0,bar);
+        for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++){
+            char label[96];
+            snprintf(label,sizeof label,"Williams-Evans precision a=%g Rc=%g q=%g R=%g, field %zu",
+                     cases[i].a,cases[i].core,cases[i].q,cases[i].R,j);
+            const double actual = fields[j](0,0.,cases[i].R*MWPOT_KPC,cases[i].phi,cases[i].z*MWPOT_KPC);
+            CheckRelative(label,actual,cases[i].expected[j],1.e-12);
+        }
+    }
 }
 
 static void CheckSormaniBarDensity(void){
@@ -340,6 +546,61 @@ static void CheckVariableBars(void){
     remove("VariableBar01.dat");
 }
 
+static void CheckDwekWangInitialization(StructWang2012 bar){
+    const MWPotUnits units = MWPotUnitsNative();
+    const double rs_min = 0.5*bar.x0, rs_max = 1.5*bar.x0;
+    const double limits[] = {rs_min,rs_max};
+    for(size_t i=0; i<sizeof limits/sizeof limits[0]; i++){
+        StructWang2012 at_limit = bar;
+        at_limit.rs = limits[i];
+        CheckClose("Dwek-Wang accepts the inclusive basis-scale limit",
+                   InitializeBarPotentialDwekWangInUnits(&units,at_limit),EXIT_SUCCESS,0.);
+    }
+    CheckClose("Dwek-Wang accepts valid shape in units",
+               InitializeBarPotentialDwekWangInUnits(&units,bar),EXIT_SUCCESS,0.);
+    const double t = MWPOT_GYR, R = 1.1*MWPOT_KPC, z = 0.2*MWPOT_KPC;
+    const double phi = BarPositionAngle(0,t,0.)+0.43;
+    double (*const fields[])(double,double,double,double) = {
+        RhoDwekWangBar, PotDwekWangBar, ForceRDwekWangBar, ForceADwekWangBar, ForceZDwekWangBar,
+    };
+    double reference[sizeof fields/sizeof fields[0]];
+    for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++) reference[j] = fields[j](t,R,phi,z);
+
+    const char *const names[] = {"rs=0","x0=0","y0=0","z0=0","q2=0","q2<0","infinite rs","NaN q2","linear te=0",
+                                 "rs just below the lower limit","rs just above the upper limit","rs too small for the nucleus"};
+    StructWang2012 invalid[] = {bar,bar,bar,bar,bar,bar,bar,bar,bar,bar,bar,bar};
+    invalid[0].rs = 0.;
+    invalid[1].x0 = 0.;
+    invalid[2].y0 = 0.;
+    invalid[3].z0 = 0.;
+    invalid[4].q2 = 0.;
+    invalid[5].q2 = -bar.q2;
+    invalid[6].rs = INFINITY;
+    invalid[7].q2 = NAN;
+    invalid[8].mode = LinearDownWb;
+    invalid[8].dWb = 0.5;
+    invalid[8].te = 0.;
+    invalid[9].rs = nextafter(rs_min,0.);
+    invalid[10].rs = nextafter(rs_max,INFINITY);
+    invalid[11].rs = rs_min;
+    invalid[11].q2 = 0.04;
+    for(size_t i=0; i<sizeof invalid/sizeof invalid[0]; i++){
+        invalid[i].Mb *= 2.;
+        invalid[i].phib += 0.25;
+        char label[100];
+        snprintf(label,sizeof label,"Dwek-Wang rejects %s in units",names[i]);
+        CheckClose(label,InitializeBarPotentialDwekWangInUnits(&units,invalid[i]),EXIT_FAILURE,0.);
+        snprintf(label,sizeof label,"Dwek-Wang preserves fields after %s in units",names[i]);
+        for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++)
+            CheckClose(label,fields[j](t,R,phi,z),reference[j],0.);
+
+        InitializeBarPotentialDwekWang(invalid[i]);
+        snprintf(label,sizeof label,"Dwek-Wang preserves fields after direct %s",names[i]);
+        for(size_t j=0; j<sizeof fields/sizeof fields[0]; j++)
+            CheckClose(label,fields[j](t,R,phi,z),reference[j],0.);
+    }
+}
+
 static void CheckDwekWangBar(void){
     InitializeMilkyWayPotential(MWModelWang2012);
     StructWang2012 p;
@@ -355,6 +616,38 @@ static void CheckDwekWangBar(void){
     p.te = 3.*MWPOT_GYR;
     double t = 1.*MWPOT_GYR, R = 2.*MWPOT_KPC, phi = 0.4, z = 0.1*MWPOT_KPC;
     InitializeBarPotentialDwekWang(p);
+
+    // Full-space integral of the unit-amplitude standard shape from independent quadrature.
+    double shape_volume = 9.222100411688924*CUBE(MWPOT_KPC);
+    double r2 = sqrt(p.q2)*p.x0/p.z0;
+    double density_factor = exp(-0.5)+pow(r2,-1.85)*exp(-r2);
+    double standard_axis_density = RhoDwekWangBar(p.te,p.x0,BarPositionAngle(0,p.te,0.),0.);
+    CheckRelative("Dwek-Wang density integrates to the specified mass",standard_axis_density*shape_volume/density_factor,p.Mb,1.e-12);
+
+    double origin_density = RhoDwekWangBar(t,0.,phi,0.);
+    CheckTrue("Dwek-Wang origin density is positive infinity",isinf(origin_density) && origin_density>0.);
+    // Reference from independently projecting the standard density in spherical coordinates.
+    CheckRelative("Dwek-Wang origin potential",PotDwekWangBar(t,0.,phi,0.),-1.70339486349549*MWPOT_G*p.Mb/p.rs,1.e-11);
+
+    double near_axis_phi = BarPositionAngle(0,t,0.)+0.43;
+    for(int pole=-1; pole<=1; pole+=2){
+        // Differentiate the independently projected potential at high precision.
+        double pot, aR, aA, aZ;
+        double force_unit = SQ(MWPOT_KMS)/MWPOT_KPC;
+        double height = pole*0.3*MWPOT_KPC;
+        PotAccDwekWangBar(t,1.e-9*MWPOT_KPC,near_axis_phi,height,&pot,&aR,&aA,&aZ);
+        CheckRelative("Dwek-Wang near-axis radial acceleration",aR,-1.688542549897371e-4*force_unit,1.e-11);
+        CheckRelative("Dwek-Wang near-axis azimuthal acceleration",aA,-4.311362597849064e-5*force_unit,1.e-11);
+        PotAccDwekWangBar(t,0.,near_axis_phi,height,&pot,&aR,&aA,&aZ);
+        CheckTrue("Dwek-Wang exact axis has zero transverse acceleration",aR==0. && aA==0.);
+    }
+
+    StructWang2012 no_mass = p;
+    no_mass.Mb = 0.;
+    InitializeBarPotentialDwekWang(no_mass);
+    CheckClose("Dwek-Wang zero mass gives zero density at the origin",RhoDwekWangBar(t,0.,phi,0.),0.,0.);
+    InitializeBarPotentialDwekWang(p);
+
     double pot1 = PotDwekWangBar(t,R,phi,z), rho1 = RhoDwekWangBar(t,R,phi,z);
     p.Mb *= 2.;
     InitializeBarPotentialDwekWang(p);
@@ -367,8 +660,85 @@ static void CheckDwekWangBar(void){
     p.dWb = 0.;
     InitializeBarPotentialDwekWang(p);
     CheckClose("Dwek-Wang LinearDownWb with dWb = 0 matches ConstWb",BarPositionAngle(0,t,0.),pa_const,1.e-4);
+
+    StructWang2012 variable_bar = p;
+    variable_bar.dWb = 0.5;
+    variable_bar.phib = -0.5*PI;
+    const double times_myr[] = {-100.,3100.};
+    const int modes[] = {LinearDownWb, PeriodicWb};
+    const double frequency = 2.*PI/(200.*MWPOT_MYR);
+    for(size_t mode=0; mode<sizeof modes/sizeof modes[0]; mode++){
+        variable_bar.mode = modes[mode];
+        InitializeBarPotentialDwekWang(variable_bar);
+        double angle_at_te = BarPositionAngle(0,variable_bar.te,0.);
+        bool linear = variable_bar.mode==LinearDownWb;
+        const char *name = linear ? "LinearDownWb" : "PeriodicWb";
+        for(size_t i=0; i<sizeof times_myr/sizeof times_myr[0]; i++){
+            double epoch = times_myr[i]*MWPOT_MYR;
+            double dt = epoch-variable_bar.te;
+            double rotation = linear ? variable_bar.Wb*dt*(1.-0.5*variable_bar.dWb*dt/variable_bar.te)
+                                     : variable_bar.Wb*(dt+variable_bar.dWb*(1.-cos(frequency*dt))/frequency);
+            double pot, aR, aA, aZ;
+            double rho = RhoDwekWangBar(epoch,1.*MWPOT_KPC,0.4,0.1*MWPOT_KPC);
+            PotAccDwekWangBar(epoch,1.*MWPOT_KPC,0.4,0.1*MWPOT_KPC,&pot,&aR,&aA,&aZ);
+            char label[112];
+            snprintf(label,sizeof label,"Dwek-Wang %s field is finite at %g Myr",name,times_myr[i]);
+            CheckTrue(label,isfinite(rho) && isfinite(pot) && isfinite(aR) && isfinite(aA) && isfinite(aZ));
+            snprintf(label,sizeof label,"Dwek-Wang %s angle follows the integrated pattern speed at %g Myr",name,times_myr[i]);
+            CheckClose(label,BarPositionAngle(0,epoch,0.),angle_at_te+rotation,1.e-8);
+        }
+    }
+
     p.mode = ConstWb;
     InitializeBarPotentialDwekWang(p);
+
+    const double check_R = 1.1*MWPOT_KPC, check_z = 0.2*MWPOT_KPC, phase = 0.7;
+    double standard_phi = BarPositionAngle(0,0.,0.)+phase;
+    double standard[4], resized[4], restored[4];
+    PotAccDwekWangBar(0.,check_R,standard_phi,check_z,&standard[0],&standard[1],&standard[2],&standard[3]);
+    const char *const fields[] = {"potential", "radial acceleration", "azimuthal acceleration", "vertical acceleration"};
+    for(int side=-1; side<=1; side+=2){
+        StructWang2012 nearby_bar = p;
+        nearby_bar.x0 += side*1.e-10*MWPOT_KPC;
+        InitializeBarPotentialDwekWang(nearby_bar);
+        double nearby[4];
+        PotAccDwekWangBar(0.,check_R,standard_phi,check_z,&nearby[0],&nearby[1],&nearby[2],&nearby[3]);
+        for(int i=0; i<4; i++){
+            char label[120];
+            snprintf(label,sizeof label,"Dwek-Wang %s is continuous at the standard shape (side %d)",fields[i],side);
+            CheckRelative(label,nearby[i],standard[i],1.e-10);
+        }
+    }
+
+    StructWang2012 longer_bar = p;
+    longer_bar.x0 = 2.98*MWPOT_KPC;
+    longer_bar.rs = 2.*MWPOT_KPC;
+    longer_bar.Wb = 0.;
+    longer_bar.phib = -90.*DegToRad;
+    InitializeBarPotentialDwekWang(longer_bar);
+    PotAccDwekWangBar(0.,check_R,phase,check_z,&resized[0],&resized[1],&resized[2],&resized[3]);
+
+    // Independent spherical projection of the new density and derivatives of its 20-term potential.
+    const double force_unit = SQ(MWPOT_KMS)/MWPOT_KPC;
+    const double expected[] = {-48945.4102270116*SQ(MWPOT_KMS), -17787.6043757326*force_unit,
+                               -7413.78930556134*force_unit, -6401.57071761961*force_unit};
+    // Restore the standard shape at a different angle to force a fresh normalization.
+    StructWang2012 rotated_bar = p;
+    rotated_bar.phib = -90.*DegToRad;
+    InitializeBarPotentialDwekWang(rotated_bar);
+    double rotated_axis_density = RhoDwekWangBar(p.te,p.x0,BarPositionAngle(0,p.te,0.),0.);
+    CheckClose("Dwek-Wang density normalization is independent of the initial angle",rotated_axis_density,standard_axis_density,0.);
+
+    InitializeBarPotentialDwekWang(p);
+    PotAccDwekWangBar(0.,check_R,standard_phi,check_z,&restored[0],&restored[1],&restored[2],&restored[3]);
+    for(int i=0; i<4; i++){
+        char label[120];
+        snprintf(label,sizeof label,"Dwek-Wang %s for the resized bar",fields[i]);
+        CheckRelative(label,resized[i],expected[i],1.e-9);
+        snprintf(label,sizeof label,"Dwek-Wang %s for the restored standard bar",fields[i]);
+        CheckClose(label,restored[i],standard[i],0.);
+    }
+    CheckDwekWangInitialization(p);
     remove("VariableBar00.dat");
 }
 
@@ -396,6 +766,51 @@ static StructCoxGomes2002 BaseSpiral(int model, int mode){
     sp.tpeak = 0.4*MWPOT_GYR;
     sp.t_lf = 0.1*MWPOT_GYR;
     return sp;
+}
+
+static void CheckSpiralCircularVelocityUpdates(void){
+    ResetSpiralModel();
+    const double R = 1.*MWPOT_KPC;
+    StructCoxGomes2002 spiral = BaseSpiral(CoxGomezSpiral,TransientSpiral);
+    spiral.MWModelID = MWModelBovy2015;
+    InitializeMilkyWayPotential(MWModelBovy2015);
+    InitializeSpiralPotentialCoxGomez2002(0,spiral);
+    double before = SpiralPatternSpeed(0,0.,R);
+
+    SetBulgeMass(2.,MWModelBovy2015);
+    double after_mass = SpiralPatternSpeed(0,0.,R);
+    CheckTrue("Bovy2015 spiral responds to the doubled bulge mass",after_mass!=before);
+    CheckRelative("Bovy2015 spiral uses the updated bulge mass",after_mass,-CircularVelocity(R,MWModelBovy2015)/R,1.e-12);
+    SetBulgeRadius(0.5,MWModelBovy2015);
+    CheckRelative("Bovy2015 spiral uses the updated bulge radius",SpiralPatternSpeed(0,0.,R),-CircularVelocity(R,MWModelBovy2015)/R,1.e-12);
+    InitializeMilkyWayPotential(MWModelBovy2015);
+    CheckClose("Bovy2015 spiral updates after model reinitialization",SpiralPatternSpeed(0,0.,R),before,0.);
+
+    spiral.MWModelID = MWModelWang2012;
+    InitializeMilkyWayPotential(MWModelWang2012);
+    InitializeSpiralPotentialCoxGomez2002(1,spiral);
+    double before_bar = SpiralPatternSpeed(1,0.,R);
+    StructDehnen2000 replacement = BaseBar(MonariBarModel);
+    replacement.Rb = 3.5*MWPOT_KPC;
+    replacement.Ab = 0.01*SQ(220.*MWPOT_KMS);
+    replacement.Wb = 0.;
+    replacement.phib = 110.*DegToRad;
+    InitializeBarPotentialMonari2016(0,replacement);
+    double after_bar = SpiralPatternSpeed(1,0.,R);
+    CheckTrue("Wang2012 spiral responds to replacing bar slot 0",after_bar!=before_bar);
+    CheckRelative("Wang2012 spiral uses the new bar phase",after_bar,-CircularVelocity(R,MWModelWang2012)/R,1.e-12);
+    InitializeMilkyWayPotentialWang2012();
+    CheckClose("Wang2012 spiral updates after restoring its Dwek bar",SpiralPatternSpeed(1,0.,R),before_bar,0.);
+    CheckClose("Wang2012 bar replacement preserves the Bovy2015 spiral speed",SpiralPatternSpeed(0,0.,R),before,0.);
+    ResetSpiralModel();
+
+    spiral.MWModelID = MWModelAthanassoula1992;
+    InitializeMilkyWayPotential(spiral.MWModelID);
+    InitializeSpiralPotentialCoxGomez2002(0,spiral);
+    const double inner_R = 0.011263542*MWPOT_KPC;
+    CheckRelative("Athanassoula1992 spiral agrees with the direct central rotation curve",
+                  SpiralPatternSpeed(0,0.,inner_R),-CircularVelocity(inner_R,spiral.MWModelID)/inner_R,1.e-12);
+    ResetSpiralModel();
 }
 
 static StructJunqueira2013 BaseJunqueiraSpiral(void){
@@ -1072,6 +1487,67 @@ static void CheckSpirals(void){
     // rigid arm: SpiralPositionRadius inverts SpiralPositionAngle
     double R = 5.5*MWPOT_KPC;
     CheckRelative("rigid spiral position radius",SpiralPositionRadius(0,t,SpiralPositionAngle(0,t,R)),R,1.e-12);
+
+    StructCoxGomes2002 rigid = BaseSpiral(CoxGomezSpiral,RigidSpiral);
+    rigid.p = 23.*DegToRad;
+    double phi = 0.4, z = 0.3*MWPOT_KPC, updated[4];
+    SetSpiralPitchAngle(0,rigid.p);
+    double angle = SpiralPositionAngle(0,t,R);
+    double density = RhoCoxGomezSpiral(0,t,R,phi,z);
+    PotAccCoxGomezSpiral(0,t,R,phi,z,updated,updated+1,updated+2,updated+3);
+    InitializeSpiralPotentialCoxGomez2002(0,rigid);
+    double reinitialized[4];
+    PotAccCoxGomezSpiral(0,t,R,phi,z,reinitialized,reinitialized+1,reinitialized+2,reinitialized+3);
+    CheckClose("rigid spiral angle after pitch change",angle,SpiralPositionAngle(0,t,R),0.);
+    CheckClose("rigid spiral density after pitch change",density,RhoCoxGomezSpiral(0,t,R,phi,z),0.);
+    CheckClose("rigid spiral potential after pitch change",updated[0],reinitialized[0],0.);
+    CheckClose("rigid spiral radial force after pitch change",updated[1],reinitialized[1],0.);
+    CheckClose("rigid spiral azimuthal force after pitch change",updated[2],reinitialized[2],0.);
+    CheckClose("rigid spiral vertical force after pitch change",updated[3],reinitialized[3],0.);
+}
+
+static void CheckWangCylindricalTotals(void){
+    const int model = MWModelWang2012;
+    InitializeMilkyWayPotential(model);
+    int spirals[GetNumberOfSpirals()], bars[GetNumberOfBars()];
+    for(int i=0; i<GetNumberOfSpirals(); i++) spirals[i] = NoSpiralModel;
+    for(int i=0; i<GetNumberOfBars(); i++) bars[i] = NoBarModel;
+
+    double t = 3.*MWPOT_GYR, R = 1.2*MWPOT_KPC, z = 0.3*MWPOT_KPC;
+    double phi = BarPositionAngle(0,t,0.)+0.43;
+    double cos_phi = cos(phi), sin_phi = sin(phi);
+    double pos[] = {R*cos_phi,R*sin_phi,z}, acc[3], pot;
+    GravitationalForcePotentialTotalBarSpiral(t,pos,acc,&pot,model,spirals,bars);
+    double cartesian[] = {acc[0]*cos_phi+acc[1]*sin_phi,-acc[0]*sin_phi+acc[1]*cos_phi,acc[2]};
+
+    double h = 1.e-5*MWPOT_KPC, hphi = 1.e-5;
+    double gradient[] = {
+        (Potential2DTotal(t,R-h,phi,z,model,spirals,bars)-Potential2DTotal(t,R+h,phi,z,model,spirals,bars))/(2.*h),
+        (Potential2DTotal(t,R,phi-hphi,z,model,spirals,bars)-Potential2DTotal(t,R,phi+hphi,z,model,spirals,bars))/(2.*hphi*R),
+        (Potential2DTotal(t,R,phi,z-h,model,spirals,bars)-Potential2DTotal(t,R,phi,z+h,model,spirals,bars))/(2.*h),
+    };
+    double (*const force[])(double,double,double,double,int,int *,int *) = {
+        ForceRTotalSpiralBar, ForceATotalSpiralBar, ForceZTotalSpiralBar,
+    };
+    const char *const component[] = {"a_R","a_phi","a_z"};
+    for(int i=0; i<3; i++){
+        double actual = force[i](t,R,phi,z,model,spirals,bars);
+        char label[120];
+        snprintf(label,sizeof label,"Wang2012 cylindrical %s agrees with Cartesian force",component[i]);
+        CheckRelative(label,actual,cartesian[i],1.e-12);
+        snprintf(label,sizeof label,"Wang2012 cylindrical %s agrees with the potential gradient",component[i]);
+        CheckRelative(label,actual,gradient[i],1.e-9);
+
+        bars[0] = DwekBarModel;
+        snprintf(label,sizeof label,"Wang2012 includes its built-in bar once in %s",component[i]);
+        CheckClose(label,force[i](t,R,phi,z,model,spirals,bars),actual,0.);
+        bars[0] = NoBarModel;
+    }
+
+    double axis[] = {0.,0.,z};
+    GravitationalForcePotentialTotalBarSpiral(t,axis,acc,&pot,model,spirals,bars);
+    for(int i=0; i<3; i++)
+        CheckClose("Wang2012 cylindrical force on the rotation axis",force[i](t,0.,phi,z,model,spirals,bars),acc[i],0.);
 }
 
 static void CheckTotalWithSpiral(int model, int spiral_model, int mode){
@@ -1137,6 +1613,10 @@ int main(void){
     CheckMonariBar();
     CheckFerrersBar();
     CheckWilliamsEvansBar();
+    CheckWilliamsEvansGrowthAndDamping();
+    CheckWilliamsEvansLengthChange();
+    CheckWilliamsEvansInitialization();
+    CheckWilliamsEvansPrecision();
     CheckSormaniBarDensity();
     CheckHuntBovyBar();
     CheckLongMuraliBar();
@@ -1145,7 +1625,9 @@ int main(void){
     CheckDwekWangBar();
     CheckCentres();
     CheckSpirals();
+    CheckSpiralCircularVelocityUpdates();
     CheckJunqueiraSpiral();
+    CheckWangCylindricalTotals();
     CheckTotalWithSpiral(MWModelIrrgang2013ModelII,CosineSpiral,RigidSpiral);
     CheckTotalWithSpiral(MWModelIrrgang2013ModelII,CoxGomezSpiral,RigidSpiral);
     CheckTotalWithSpiral(MWModelWang2012,CoxGomezSpiral,RigidSpiral);

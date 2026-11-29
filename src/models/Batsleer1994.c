@@ -36,6 +36,7 @@ void InitializeMilkyWayPotentialBatsleer1994(void){
 #endif
     fprintf(stderr,"Mt = %e\n",MWParamBatsleer1994.Mt/MWPOT_MSUN);
 
+    RefreshSpiralCircularVelocityTables(MWModelBatsleer1994);
     return ;
 }
 

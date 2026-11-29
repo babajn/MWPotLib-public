@@ -33,6 +33,8 @@ extern StructAthanassoula1992   MWParamAthanassoula1992;
 extern StructBinneyLogarithmic  MWParamBinneyLogarithmic;
 
 // helpers used across files
+enum { MWPotAllModels = -1 };
+void RefreshSpiralCircularVelocityTables(int model);
 double PotAxisymmetricWang2012(double R, double z);
 void PotForceBovy2015(double R, double z, double *pot, double *fR, double *fZ);
 void PotForceBatsleer1994(double R, double z, double *pot, double *fR, double *fZ);

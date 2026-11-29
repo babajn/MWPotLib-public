@@ -40,6 +40,7 @@ void InitializeMilkyWayPotentialFlynn1996(void){
     MWParamFlynn1996.Vh    = 220*MWPOT_KMS;
     MWParamFlynn1996.Rh    = 8.5*MWPOT_KPC;
 
+    RefreshSpiralCircularVelocityTables(MWModelFlynn1996);
     return ;
 }
 

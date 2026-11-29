@@ -33,6 +33,7 @@ void InitializeMilkyWayPotentialJohnston1995(void){
     MWParamJohnston1995.Rh = 12.0*MWPOT_KPC;
     MWParamJohnston1995.qp = 1.e0;
 
+    RefreshSpiralCircularVelocityTables(MWModelJohnston1995);
     return ;
 }
 

@@ -41,6 +41,7 @@ void InitializeMilkyWayPotentialWatkins2018(void){
     MWParamWatkins2018.Rh   = 15.62*MWPOT_KPC;    // Rs
     MWParamWatkins2018.Cnfw = 13.7;
 
+    RefreshSpiralCircularVelocityTables(MWModelWatkins2018);
     return ;
 }
 

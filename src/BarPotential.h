@@ -85,6 +85,7 @@ double BarPatternSpeed(const int BarIndex, double t);
 // ExpDownWb returns zero before t1 and the right-hand derivative at t1.
 double dBarPatternSpeed(const int BarIndex, double t);
 double BarPositionAngleFinal(const int BarIndex);
+// Outside the table, LinearDownWb and PeriodicWb integrate the pattern speed from the nearest endpoint.
 double BarPositionAngle(const int BarIndex, double t, double R);
 double CalcCurrentBarPositionAngle(const int BarIndex, double tnow, double dt);
 double CalcInitialBarPositionAngle(const int BarIndex, double tend, double dt);
@@ -106,9 +107,10 @@ double BarAmplitudeFromAlpha(double alpha, double Vc, double Rb, double R);
 double BarStrengthParameter(double Amp, double Vc, double Rb, double R);
 void SetBarDampingParameters(double fdamp);
 double BarAmplitude(const int BarIndex, double t);
-// For a McGough bar this sets its major-axis half-length ab (kpc).
-// A nonpositive or nonfinite McGough length returns NaN and preserves the current length.
+// For McGough and Williams-Evans bars this sets the major-axis half-length ab (kpc).
+// A nonpositive or nonfinite half-length returns NaN for those models.
 double SetBarLength(const int BarIndex, double Rbar);
+// For the Williams-Evans model this returns ab, and Rb denotes the core radius.
 double BarLength(const int BarIndex, double t);
 
 // Uses input.BarModelID to select the initializer. Angles are in radians,
@@ -205,6 +207,11 @@ double ForceAMcGoughBar(const int BarIndex, double t, double R, double phi, doub
 double ForceZMcGoughBar(const int BarIndex, double t, double R, double phi, double z);
 double RhoPotAccMcGoughBar(const int BarIndex, double t, double R, double phi, double z, double *rho, double *pot, double *a_R, double *a_phi, double *a_z);
 
+// ab and Rb must be positive and finite, and qb must be finite and exceed 1/sqrt(2).
+// V0, t0 and t1 must be finite. Growth requires t0 <= t1 and is disabled by t1 < 0.
+// Wb, tdamp and tbpx must be finite. LinearDownWb requires te != 0.
+// ExpDownWb requires a positive, finite tdown and finite times t1 < te.
+// Invalid values are reported to stderr and leave the selected bar slot unchanged.
 void InitializeBarPotentialWilliamsEvans(const int BarIndex, StructDehnen2000 InputBarParam);
 double RhoWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z);
 double PotWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z);
@@ -212,7 +219,12 @@ double ForceRWilliamsEvansBar(const int BarIndex, double t, double R, double phi
 double ForceAWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z);
 double ForceZWilliamsEvansBar(const int BarIndex, double t, double R, double phi, double z);
 
+// rs, x0, y0, z0 and q2 must be positive and finite. LinearDownWb requires te != 0.
+// For the 20-term expansion, rs must be between 0.5 and 1.5 times
+// max(x0, y0, z0, z0/sqrt(q2)), inclusive. Rejected inputs preserve the existing bar.
+// The direct initializer reports these errors to stderr.
 void InitializeBarPotentialDwekWang(StructWang2012 MWParamWang2012);
+// Returns nonzero on invalid input.
 int InitializeBarPotentialDwekWangInUnits(const MWPotUnits *units, StructWang2012 input);
 double RhoDwekWangBar(double t, double R, double phi, double z);
 double PotAccDwekWangBar(double t, double R, double phi, double z, double *Pot, double *a_R, double *a_phi, double *a_z);

@@ -32,6 +32,7 @@ void InitializeMilkyWayPotentialIrrgang2013ModelI(void){
     MWParamIrrgang2013.Mh = 1018*Mgal;
     MWParamIrrgang2013.Rh = 2.562*MWPOT_KPC;
 
+    RefreshSpiralCircularVelocityTables(MWModelIrrgang2013ModelI);
     return ;
 }
 
@@ -55,6 +56,7 @@ void InitializeMilkyWayPotentialIrrgang2013ModelII(void){
     MWParamIrrgang2013.Mh = 69725*Mgal;
     MWParamIrrgang2013.Rh = 200*MWPOT_KPC;
  
+    RefreshSpiralCircularVelocityTables(MWModelIrrgang2013ModelII);
     return ;
 }
 
@@ -95,6 +97,7 @@ void InitializeMilkyWayPotentialIrrgang2013ModelIII(void){
                 MWParamIrrgang2013.Rh/MWPOT_KPC);
     }
 
+    RefreshSpiralCircularVelocityTables(MWModelIrrgang2013ModelIII);
     return ;
 }
 

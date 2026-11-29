@@ -31,6 +31,7 @@ void InitializeMilkyWayPotentialDierickxLoeb2017(void){
     MWParamDierickxLoeb2017.Mb  = 0.01*MWParamDierickxLoeb2017.Mh;
     MWParamDierickxLoeb2017.Rb  = 0.2*MWParamDierickxLoeb2017.b0;
 
+    RefreshSpiralCircularVelocityTables(MWModelDierickxLoeb2017);
     return ;
 }
 
