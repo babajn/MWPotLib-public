@@ -2,6 +2,12 @@
 
 銀河の重力ポテンシャル、加速度、密度の評価と軌道積分を行う C ライブラリです。銀河モデルにバーや渦状腕を組み合わせられます。Stäckel fudge による軌道作用の計算、SCF（自己無撞着場）法と多重極展開にも対応しています。
 
+## 引用
+
+MWPotLib を研究に利用した場合は、以下の論文を引用してください。
+
+Baba, J., Tsujimoto, T., & Saitoh, T. R. (2024). Solar System Migration Points to a Renewed Concept: Galactic Habitable Orbits. *The Astrophysical Journal Letters*, 976(2), L29. [DOI](https://doi.org/10.3847/2041-8213/ad9260)
+
 ## 対応モデル
 
 銀河モデル 24 種類、バー 11 種類、渦状腕 3 種類に対応しています。モデルの構成、ID、初期化方法、適用上の制約、原論文へのリンクは一覧に掲載しています。[モデル一覧](docs/models.md)

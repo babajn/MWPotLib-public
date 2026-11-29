@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use MWPotLib in your research, please cite the article listed as the preferred citation."
+type: software
+title: "Milky Way Potential Library (MWPotLib)"
+authors:
+  - family-names: Baba
+    given-names: Junichi
+repository-code: "https://github.com/babajn/MWPotLib-public"
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Baba
+      given-names: Junichi
+    - family-names: Tsujimoto
+      given-names: Takuji
+    - family-names: Saitoh
+      given-names: Takayuki R.
+  title: "Solar System Migration Points to a Renewed Concept: Galactic Habitable Orbits"
+  journal: "The Astrophysical Journal Letters"
+  year: 2024
+  volume: 976
+  issue: 2
+  start: L29
+  doi: "10.3847/2041-8213/ad9260"
