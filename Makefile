@@ -18,10 +18,11 @@ OBJECTS = $(addprefix $(SRCDIR)/,$(SOURCES:.c=.o))
 LIB     = libMWPot.a
 
 TESTS    = test/regression_test test/regression_perturbations
-EXAMPLES = examples/rotation_curve examples/orbit examples/actions examples/bar_spiral_orbit examples/scf
+EXAMPLES = examples/rotation_curve examples/orbit examples/actions examples/bar_spiral_orbit examples/scf \
+           examples/benchmark
 PROGRAMS = $(TESTS) $(EXAMPLES)
 
-.PHONY: all check examples run-examples clean tag
+.PHONY: all check examples run-examples benchmark clean tag
 all: $(LIB)
 
 $(LIB): $(OBJECTS)
@@ -48,6 +49,11 @@ run-examples: $(EXAMPLES)
 	./examples/actions          > examples/output/actions.dat
 	./examples/bar_spiral_orbit > examples/output/bar_spiral_orbit.dat
 	./examples/scf              > examples/output/scf.dat
+
+# takes about 30 s; see examples/benchmark.ipynb
+benchmark: examples/benchmark
+	mkdir -p examples/output
+	./examples/benchmark > examples/output/benchmark.dat
 
 clean:
 	$(RM) $(OBJECTS) $(OBJECTS:.o=.d) $(LIB) $(PROGRAMS) $(PROGRAMS:=.o) $(PROGRAMS:=.d)

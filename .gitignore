@@ -11,6 +11,7 @@ tags
 /examples/actions
 /examples/bar_spiral_orbit
 /examples/scf
+/examples/benchmark
 
 # Local copies of reference papers
 /reference/*.pdf

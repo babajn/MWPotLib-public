@@ -98,10 +98,13 @@ make run-examples
 | [`actions`](examples/actions.c) | 軌道に沿って Stäckel fudge で作用 (J_R, J_φ, J_z) を計算 |
 | [`bar_spiral_orbit`](examples/bar_spiral_orbit.c) | 回転バーと渦状腕を含むポテンシャルで軌道を積分 |
 | [`scf`](examples/scf.c) | Hernquist 球と Kuzmin 円盤で SCF による計算結果を解析解と比較 |
+| [`benchmark`](examples/benchmark.c) | 銀河モデル、バー、渦状腕の評価速度を比較（`make benchmark` で実行） |
 
 軌道の出力時刻は Myr、位置は kpc、速度は km/s、作用は kpc·km/s です。出力は空白区切りで、列名と単位は冒頭のコメント行にあります。
 
 `make run-examples` の実行後に `jupyter lab examples/scf.ipynb` でノートブックを開くと、`scf` の結果を解析解と比較できます。ノートブックの実行には NumPy と Matplotlib が必要です。[SCF ノートブック](examples/scf.ipynb)
+
+`make benchmark` は、銀河モデルの評価時間と、バー・渦状腕をそれぞれ単体で評価した時間を `examples/output/benchmark.dat` に書き出します。パラメータを利用者が指定する `MWModelBaba2018UserInput` は計測対象から外しています。実行には 30 秒ほどかかるため、`make run-examples` には含めていません。結果は `jupyter lab examples/benchmark.ipynb` で図と表にできます。時間は計算機とコンパイルの最適化に依存します。[速度比較ノートブック](examples/benchmark.ipynb)
 
 ## 参考文献
 
